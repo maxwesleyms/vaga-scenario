@@ -21,7 +21,7 @@ npm run db:migrate
 npm run dev
 ```
 
-O superadministrador (`SUPERADMIN_EMAIL`) entra pela primeira vez em `/primeiro-acesso`: recebe um código por e-mail e define a própria senha. Não há senha padrão.
+O superadministrador (`SUPERADMIN_EMAIL`) entra pela primeira vez em `/primeiro-acesso`: recebe um link por e-mail, confirma um código e define a própria senha. Não há senha padrão.
 
 ## Verificações
 

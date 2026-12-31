@@ -52,7 +52,7 @@ O fluxo precisa estar na branch padrão. O GitHub desativa agendamentos de repos
 ## 6. Primeiro acesso e conferência
 
 1. `/api/saude` deve responder `{"banco":true,"email":true}`.
-2. Em `/primeiro-acesso`, peça o código, recebido em `suporte@onevolt.com.br`, e crie a senha.
+2. Em `/primeiro-acesso`, informe `suporte@onevolt.com.br`, abra o link recebido, confirme o código e crie a senha.
 3. Em `/admin/configuracoes`, preencha controlador e e-mail de privacidade.
 4. Cadastre condomínio, blocos e apartamentos; em **Vagas**, importe a planta.
 5. Faça um ciclo real: liberar, enviar pelo WhatsApp, confirmar em outro celular, conferir e-mail e agenda.
