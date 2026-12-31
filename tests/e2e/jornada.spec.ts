@@ -1,0 +1,307 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { Pool } from "pg";
+import { E2E_DB } from "../../playwright.config";
+
+test.describe.configure({ mode: "serial" });
+const PASS = "Garagem#Segura27";
+type Mail = { to: string; subject: string; code?: string; action?: { url: string } };
+async function mail(to: string, pick: (m: Mail) => unknown): Promise<Mail> {
+  let found: Mail | undefined;
+  await expect.poll(() => {
+    if (!existsSync(".mail")) return false;
+    found = readdirSync(".mail").sort().map((f) => { try { return JSON.parse(readFileSync(`.mail/${f}`, "utf8")) as Mail; } catch { return null; } }).filter((m): m is Mail => Boolean(m && m.to === to && pick(m))).at(-1);
+    return Boolean(found);
+  }).toBe(true);
+  return found!;
+}
+/** Sem violações graves de acessibilidade e sem rolagem lateral. */
+async function healthy(page: Page) {
+  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`), page.url()).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `rolagem lateral em ${page.url()}`).toBeLessThanOrEqual(0);
+}
+const skipTour = async (page: Page) => { await page.getByRole("button", { name: "Pular tutorial" }).click(); };
+
+let root: Page, resident: Page, visitor: Page, inviteUrl = "", reservationUrl = "";
+const contexts: BrowserContext[] = [], errors: string[] = [];
+test.beforeAll(async ({ browser }) => {
+  for (let i = 0; i < 3; i++) contexts.push(await browser.newContext());
+  [root, resident, visitor] = (await Promise.all(contexts.map((c) => c.newPage()))) as [Page, Page, Page];
+  for (const p of [root, resident, visitor]) {
+    p.on("dialog", (d) => d.accept());
+    p.on("pageerror", (e) => errors.push(e.message));
+    p.on("console", (m) => { if (m.type() === "error" && !/WebGL|GPU|status of 4/.test(m.text())) errors.push(m.text()); });
+  }
+});
+test.afterAll(async () => { await Promise.all(contexts.map((c) => c.close())); });
+
+test("superadministrador faz o primeiro acesso sem senha padrão", async () => {
+  await root.goto("/primeiro-acesso");
+  await root.getByLabel("E-mail").fill("suporte@onevolt.com.br");
+  await root.getByRole("button", { name: "Enviar link" }).click();
+  await expect(root.getByRole("status")).toContainText("Se houver um convite");
+  await root.goto((await mail("suporte@onevolt.com.br", (m) => m.action)).action!.url);
+  await healthy(root);
+  await root.getByRole("button", { name: "Enviar código" }).click();
+  await expect(root.getByRole("status")).toContainText("Código enviado");
+  await root.getByLabel("Código de 6 números").fill((await mail("suporte@onevolt.com.br", (m) => m.code)).code!);
+  await root.getByLabel("Senha", { exact: true }).fill(PASS);
+  await root.getByLabel("Confirmar senha").fill(PASS);
+  await root.getByLabel(/Li e aceito/).check();
+  await root.getByRole("button", { name: "Ativar acesso" }).click();
+  await expect(root).toHaveURL(/\/admin$/);
+  await skipTour(root);
+  await healthy(root);
+});
+
+test("cadastra condomínio, bloco, apartamentos, regras e vagas da planta", async () => {
+  await root.goto("/admin/condominios");
+  await root.getByLabel("Nome").fill("Scenario Campolim");
+  await root.getByRole("button", { name: "Cadastrar", exact: true }).click();
+  await expect(root.getByText("Sem endereço")).toBeVisible();
+  await root.locator("summary", { hasText: "Sem endereço" }).click();
+  await root.getByRole("button", { name: "Importar vagas da planta" }).click();
+  await expect(root.getByText("68 vaga(s) importada(s) da planta.")).toBeVisible();
+  await root.goto("/admin/blocos");
+  await root.getByLabel("Novo bloco").fill("Torre");
+  await root.getByRole("button", { name: "Cadastrar bloco" }).click();
+  await expect(root.getByText("Bloco salvo.")).toBeVisible();
+  await root.goto("/admin/apartamentos");
+  await root.getByLabel("Números").fill("101-104, 201");
+  await root.getByRole("button", { name: "Cadastrar apartamentos" }).click();
+  await expect(root.getByText("5 apartamento(s) cadastrado(s).")).toBeVisible();
+  await root.goto("/admin/configuracoes");
+  await root.getByLabel("Regras de utilização").fill("Estacione de ré e respeite 10 km/h.");
+  await root.getByRole("button", { name: "Salvar regras" }).click();
+  await expect(root.getByText("Regras atualizadas.")).toBeVisible();
+});
+
+test("morador se cadastra, confirma o e-mail e aguarda autorização", async () => {
+  await resident.goto("/cadastro");
+  await healthy(resident);
+  await resident.getByLabel("Nome completo").fill("Marina Prado");
+  await resident.getByLabel("E-mail").fill("marina@exemplo.com");
+  await resident.getByLabel("Apartamento").fill("999");
+  await resident.getByLabel("Senha", { exact: true }).fill(PASS);
+  await resident.getByLabel("Confirmar senha").fill("diferente");
+  await resident.getByLabel(/Li e aceito/).check();
+  await resident.getByRole("button", { name: "Receber código" }).click();
+  await expect(resident.getByText("As senhas não são iguais")).toBeVisible();
+  await resident.getByLabel("Confirmar senha").fill(PASS);
+  await resident.getByRole("button", { name: "Receber código" }).click();
+  await expect(resident.getByRole("alert").filter({ hasText: "Apartamento não localizado" })).toBeVisible();
+  await expect(resident.getByLabel("Nome completo")).toHaveValue("Marina Prado");
+  await resident.getByLabel("Apartamento").fill("101");
+  await resident.getByRole("button", { name: "Receber código" }).click();
+  await expect(resident).toHaveURL(/verificar/);
+  const { code } = await mail("marina@exemplo.com", (m) => m.code);
+  await resident.getByLabel("Código de 6 números").fill(code === "000000" ? "000001" : "000000");
+  await resident.getByRole("button", { name: "Confirmar" }).click();
+  await expect(resident.getByRole("alert").filter({ hasText: "inválido ou expirado" })).toBeVisible();
+  await resident.getByLabel("Código de 6 números").fill(code!);
+  await resident.getByRole("button", { name: "Confirmar" }).click();
+  await expect(resident.getByText(/aguarda autorização/)).toBeVisible();
+  await resident.goto("/admin/usuarios");
+  await expect(resident).toHaveURL(/\/app\?negado=1/);
+});
+
+test("administração autoriza o morador e vincula a vaga pedida", async () => {
+  await root.goto("/admin/usuarios");
+  await root.getByRole("button", { name: "Autorizar", exact: true }).first().click();
+  await expect(root.getByText("Aguardando autorização")).toHaveCount(0);
+  await resident.goto("/app/vagas");
+  await resident.getByLabel("Identificador da vaga").fill("g-025");
+  await resident.getByRole("button", { name: "Enviar pedido" }).click();
+  await expect(resident.getByText("Pedido enviado à administração.")).toBeVisible();
+  await root.goto("/admin/vagas");
+  await root.getByRole("button", { name: "Aprovar" }).click();
+  await expect(root.getByText("Pedidos de vínculo")).toHaveCount(0);
+  await healthy(root);
+});
+
+test("morador percorre o tutorial, que não volta depois de concluído", async () => {
+  await resident.goto("/app");
+  await expect(resident.getByRole("heading", { name: "Painel principal" })).toBeVisible();
+  for (let i = 0; i < 7; i++) await resident.getByRole("button", { name: "Próximo" }).click();
+  await resident.getByRole("button", { name: "Voltar" }).click();
+  await resident.getByRole("button", { name: "Próximo" }).click();
+  await resident.getByRole("button", { name: "Concluir" }).click();
+  await expect.poll(async () => { await resident.reload(); await resident.waitForTimeout(1200); return resident.locator("dialog[open]").count(); }).toBe(0);
+  await expect(resident.getByRole("button", { name: "Rever tutorial" })).toBeVisible();
+  await healthy(resident);
+});
+
+test("libera a vaga, recusa conflito e gera a mensagem do WhatsApp", async () => {
+  await resident.goto("/app/vagas");
+  await resident.getByRole("link", { name: "Liberar esta vaga" }).click();
+  await healthy(resident);
+  const start = await resident.getByLabel("Data inicial").inputValue();
+  await resident.getByRole("button", { name: "8 horas", exact: true }).click();
+  await resident.getByRole("button", { name: "Liberar vaga" }).click();
+  await expect(resident.getByText("Vaga liberada. Agora envie o link")).toBeVisible();
+  await healthy(resident);
+  const text = new URL((await resident.getByRole("link", { name: "Compartilhar pelo WhatsApp" }).getAttribute("href"))!).searchParams.get("text")!;
+  for (const s of ["VAGAS CENÁRIO", "Vaga: G-025", "Condomínio: Scenario Campolim", start.split("-").reverse().join("/")]) expect(text).toContain(s);
+  expect(text).not.toMatch(/Marina|exemplo\.com|101/);
+  inviteUrl = /https?:\/\/\S+\/v\/\S+/.exec(text)![0];
+  await resident.goto("/app/vagas/liberar");
+  await resident.getByRole("button", { name: "Liberar vaga" }).click();
+  await expect(resident.getByRole("alert").filter({ hasText: "já tem uma liberação nesse período" })).toBeVisible();
+});
+
+test("visitante confirma sem criar conta e o link não aceita uma segunda pessoa", async ({ browser }) => {
+  await visitor.goto(inviteUrl);
+  await expect(visitor.getByRole("heading", { name: "Informações da vaga" })).toBeVisible();
+  await skipTour(visitor);
+  await expect(visitor.getByText("Marina")).toHaveCount(0);
+  await healthy(visitor);
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(inviteUrl);
+  await skipTour(other);
+  for (const [p, name, contact] of [[visitor, "Caio Mendes", "caio@exemplo.com"], [other, "Outra Pessoa", "15 98888-7777"]] as const) {
+    await p.getByLabel("Seu nome").fill(name);
+    await p.getByLabel("WhatsApp ou e-mail").fill(contact);
+  }
+  await visitor.getByLabel(/receber os avisos/).check();
+  await visitor.getByRole("button", { name: "Confirmar utilização" }).click();
+  await expect(visitor.getByText("Leia e aceite as regras")).toBeVisible();
+  await visitor.getByLabel(/Li e aceito/).check();
+  await visitor.getByRole("button", { name: "Confirmar utilização" }).click();
+  await expect(visitor.getByRole("heading", { name: "Reserva confirmada", level: 1 })).toBeVisible();
+  reservationUrl = visitor.url().split("?")[0]!;
+  await healthy(visitor);
+  await other.getByLabel(/Li e aceito/).check();
+  await other.getByRole("button", { name: "Confirmar utilização" }).click();
+  await expect(other.getByRole("alert").filter({ hasText: "reservada por outra pessoa" })).toBeVisible();
+  await other.reload();
+  await expect(other.getByText("Esta vaga já foi reservada")).toBeVisible();
+  await other.context().close();
+  await mail("caio@exemplo.com", (m) => m.subject.includes("Reserva confirmada"));
+});
+
+test("calendário traz o período reservado e os lembretes", async () => {
+  const token = reservationUrl.split("/").at(-1)!;
+  const res = await visitor.request.get(`/api/calendario/${token}?baixar=1`);
+  expect(res.headers()["content-type"]).toContain("text/calendar");
+  expect(res.headers()["content-disposition"]).toContain("attachment");
+  const ics = await res.text(), google = new URL((await visitor.getByRole("link", { name: "Adicionar ao Google Calendar" }).getAttribute("href"))!);
+  const [from, to] = google.searchParams.get("dates")!.split("/");
+  expect(ics).toContain(`DTSTART:${from}`); expect(ics).toContain(`DTEND:${to}`);
+  expect(ics.match(/BEGIN:VALARM/g)).toHaveLength(2);
+  expect((await visitor.request.get("/api/calendario/token-falso")).status()).toBe(404);
+});
+
+test("morador vê a reserva, consulta o contato e isso fica na auditoria", async () => {
+  await resident.goto("/app/notificacoes");
+  await resident.getByRole("link", { name: /Vaga G-025 reservada/ }).click();
+  await expect(resident.getByText("Caio Mendes")).toBeVisible();
+  await expect(resident.getByText("caio@exemplo.com")).toHaveCount(0);
+  await resident.getByRole("button", { name: "Ver contato" }).click();
+  await expect(resident.getByText("caio@exemplo.com")).toBeVisible();
+  await root.goto("/admin/auditoria");
+  await expect(root.getByText("consultar contato").first()).toBeVisible();
+  await healthy(root);
+});
+
+test("após o término, a rotina encerra e os dois avaliam uma única vez", async () => {
+  const pool = new Pool({ connectionString: E2E_DB });
+  await pool.query("update releases set starts_at = starts_at - interval '10 hours', ends_at = ends_at - interval '10 hours'");
+  await pool.query("update reservations set starts_at = starts_at - interval '10 hours', ends_at = ends_at - interval '10 hours'");
+  await pool.end();
+  expect((await visitor.request.get("/api/cron/tick")).status()).toBe(401);
+  expect((await visitor.request.get("/api/cron/tick", { headers: { authorization: "Bearer cron-de-teste" } })).status()).toBe(200);
+  await visitor.goto(reservationUrl);
+  await expect(visitor.getByRole("heading", { name: "Como foi sua experiência?" })).toBeVisible();
+  await healthy(visitor);
+  await visitor.getByRole("button", { name: "Avaliar depois" }).click();
+  await expect(visitor.locator("dialog[open]")).toHaveCount(0);
+  await visitor.reload(); await visitor.waitForTimeout(900);
+  await expect(visitor.locator("dialog[open]")).toHaveCount(0);
+  await visitor.getByRole("button", { name: "Avaliar utilização" }).click();
+  await visitor.getByRole("radio", { name: "5 estrelas" }).check({ force: true });
+  await visitor.getByLabel(/Conte o que achou/).fill("Vaga fácil de achar.");
+  await visitor.getByRole("button", { name: "Enviar avaliação" }).click();
+  await expect(visitor.getByText("sua avaliação foi registrada")).toBeVisible();
+  await resident.goto("/app/avaliacoes");
+  await expect(resident.getByRole("heading", { name: "Como foi sua experiência?" })).toBeVisible();
+  await resident.getByRole("radio", { name: "4 estrelas" }).check({ force: true });
+  await resident.getByRole("button", { name: "Enviar avaliação" }).click();
+  await expect(resident.getByText("Vaga fácil de achar.")).toBeVisible();
+  await expect(resident.getByText("Esperando sua avaliação")).toHaveCount(0);
+  await root.goto("/admin/avaliacoes");
+  await expect(root.getByText("4,5")).toBeVisible();
+  await expect(root.getByText("Caio")).toHaveCount(0);
+});
+
+test("cancelamento pelo visitante devolve a vaga e avisa o morador", async () => {
+  await resident.goto("/app/vagas/liberar");
+  await resident.getByRole("button", { name: "Liberar vaga" }).click();
+  await expect(resident.getByText("Vaga liberada. Agora envie o link")).toBeVisible();
+  const text = new URL((await resident.getByRole("link", { name: "Compartilhar pelo WhatsApp" }).getAttribute("href"))!).searchParams.get("text")!;
+  await visitor.goto(/https?:\/\/\S+\/v\/\S+/.exec(text)![0]);
+  await visitor.getByLabel("Seu nome").fill("Caio Mendes");
+  await visitor.getByLabel("WhatsApp ou e-mail").fill("15 98888-7777");
+  await visitor.getByLabel(/Li e aceito/).check();
+  await visitor.getByRole("button", { name: "Confirmar utilização" }).click();
+  await visitor.getByRole("button", { name: "Cancelar reserva" }).click();
+  await expect(visitor.getByRole("heading", { name: "Reserva cancelada" })).toBeVisible();
+  await resident.goto("/app/notificacoes");
+  await expect(resident.getByText("Reserva da vaga G-025 cancelada")).toBeVisible();
+  await resident.goto("/app");
+  await expect(resident.getByText("Aguardando confirmação")).toBeVisible();
+});
+
+test("altera permissões e o servidor passa a recusar na hora", async () => {
+  await root.goto("/admin/permissoes");
+  await root.getByRole("link", { name: "Morador", exact: true }).click();
+  await expect(root).toHaveURL(/perfil=/);
+  const box = root.getByLabel("Criar das próprias vagas");
+  await expect(box).toBeChecked();
+  await box.uncheck();
+  await root.getByRole("button", { name: "Salvar permissões" }).click();
+  await expect(root.getByText("Permissões salvas.")).toBeVisible();
+  await resident.goto("/app/vagas/liberar");
+  await expect(resident.getByText("Você não tem vagas para liberar")).toBeVisible();
+  await box.check();
+  await root.getByRole("button", { name: "Salvar permissões" }).click();
+});
+
+test("todas as páginas abrem íntegras no celular e no computador", async () => {
+  test.setTimeout(120_000);
+  const admin = ["", "/usuarios", "/perfis", "/permissoes", "/condominios", "/blocos", "/apartamentos", "/vagas", "/reservas", "/avaliacoes", "/relatorios", "/configuracoes", "/auditoria", "/lgpd"].map((p) => `/admin${p}`);
+  const app = ["", "/vagas", "/disponiveis", "/reservas", "/historico", "/avaliacoes", "/notificacoes", "/conta"].map((p) => `/app${p}`);
+  const visit = async (page: Page, paths: string[]) => { for (const p of paths) { expect((await page.goto(p))!.status(), p).toBe(200); await healthy(page); } };
+  await Promise.all([visit(root, admin), visit(resident, app)]);
+  await root.setViewportSize({ width: 1366, height: 800 }); await resident.setViewportSize({ width: 820, height: 1180 });
+  await Promise.all([visit(root, admin), visit(resident, app)]);
+});
+
+test("recupera a senha, sai e volta a entrar", async () => {
+  await resident.setViewportSize({ width: 412, height: 839 });
+  await resident.goto("/app");
+  await resident.getByRole("button", { name: "Sair" }).click();
+  await expect(resident).toHaveURL(/entrar/);
+  await resident.goto("/app");
+  await expect(resident).toHaveURL(/entrar/);
+  await resident.getByRole("link", { name: "Esqueci minha senha" }).click();
+  await expect(resident.getByRole("heading", { name: "Criar nova senha" })).toBeVisible();
+  await resident.getByLabel("E-mail").fill("marina@exemplo.com");
+  await resident.getByRole("button", { name: "Receber código" }).click();
+  await expect(resident).toHaveURL(/redefinir/);
+  await resident.getByLabel("Código de 6 números").fill((await mail("marina@exemplo.com", (m) => m.subject.includes("código") && m.code)).code!);
+  await resident.getByLabel("Nova senha", { exact: true }).fill("Outra#Senha2027");
+  await resident.getByLabel("Confirmar nova senha").fill("Outra#Senha2027");
+  await resident.getByRole("button", { name: "Salvar nova senha" }).click();
+  await expect(resident.getByText("Senha criada")).toBeVisible();
+  await resident.getByLabel("E-mail").fill("marina@exemplo.com");
+  await resident.getByLabel("Senha", { exact: true }).fill("Outra#Senha2027");
+  await resident.getByLabel(/Permanecer conectado/).check();
+  await resident.getByRole("button", { name: "Entrar" }).click();
+  await expect(resident).toHaveURL(/\/app$/);
+  const cookie = (await resident.context().cookies()).find((c) => c.name.includes("vc_session"))!;
+  expect(cookie.httpOnly).toBe(true); expect(cookie.sameSite).toBe("Lax"); expect(cookie.expires).toBeGreaterThan(Date.now() / 1000 + 86_400 * 29);
+});
+
+test("nenhum erro de script ou violação de CSP durante a jornada", () => { expect(errors).toEqual([]); });
