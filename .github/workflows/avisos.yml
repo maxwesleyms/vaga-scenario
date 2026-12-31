@@ -12,4 +12,6 @@ jobs:
     timeout-minutes: 3
     steps:
       - env: { CRON_SECRET: "${{ secrets.CRON_SECRET }}", APP_URL: "${{ vars.APP_URL }}" }
-        run: curl --fail --silent --show-error --retry 3 --max-time 60 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/tick"
+        run: |
+          curl --fail --silent --show-error --retry 3 --max-time 60 \
+            -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/tick"
