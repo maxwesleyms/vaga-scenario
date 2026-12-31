@@ -1,5 +1,11 @@
 # Implantação
 
+O projeto `vagas-cenario` já existe na Vercel (Node 22, região São Paulo), com o domínio registrado e as variáveis `APP_URL`, `SUPERADMIN_EMAIL`, `EMAIL_FROM` e `EMAIL_TRANSPORT=smtp` em produção. Faltam os passos abaixo.
+
+## 0. Conectar o repositório
+
+Projeto → **Settings** → **Git** → **GitHub**: instale o aplicativo da Vercel e escolha `vaga-scenario`. A cada envio à branch de produção, a Vercel publica. Confira em **Settings** → **Environments** → **Production** qual é essa branch: ela precisa ser a que contém o código.
+
 ## 1. Banco (Neon, plano gratuito)
 
 Na Vercel: projeto → **Storage** → **Neon** → plano **Free**, região **São Paulo**, conectado ao ambiente **Production**. A integração cria `DATABASE_URL` e `DATABASE_URL_UNPOOLED`.
@@ -32,7 +38,7 @@ Sem e-mail configurado, cadastro, primeiro acesso e recuperação mostram um avi
 
 ## 4. Domínio
 
-Projeto → **Settings** → **Domains** → `vagascenario.onevolt.com.br`. No DNS de `onevolt.com.br`, crie o CNAME `vagascenario` com o destino exibido pela Vercel. O HTTPS é emitido sozinho.
+Projeto → **Settings** → **Domains** → `vagascenario.onevolt.com.br`. No DNS de `onevolt.com.br`, crie o CNAME `vagascenario` apontando para `135044c401ab9963.vercel-dns-017.com.` (se a Vercel exibir outro destino, vale o dela). O HTTPS é emitido sozinho.
 
 ## 5. Avisos a cada 15 minutos
 
