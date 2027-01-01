@@ -21,7 +21,7 @@ Refaça o deploy de produção: as migrações rodam no build (`vercel-build`) e
 | `APP_SECRET` | `openssl rand -base64 48` |
 | `CRON_SECRET` | `openssl rand -hex 32` |
 | `SUPERADMIN_EMAIL` | `suporte@onevolt.com.br` |
-| `EMAIL_FROM` | `Vagas Cenário <no-reply@onevolt.com.br>` |
+| `EMAIL_FROM` | `Vaga Scenario <no-reply@onevolt.com.br>` |
 | `EMAIL_TRANSPORT` | `smtp` ou `resend` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Do provedor de e-mail |
 | `RESEND_API_KEY` | Só com `resend` |
@@ -42,12 +42,7 @@ Projeto → **Settings** → **Domains** → `vagascenario.onevolt.com.br`. No D
 
 ## 5. Avisos a cada 15 minutos
 
-No GitHub → **Settings** → **Secrets and variables** → **Actions**:
-
-- segredo `CRON_SECRET`, igual ao da Vercel;
-- variáveis `APP_URL` e `AVISOS_ATIVOS=true`.
-
-O fluxo precisa estar na branch padrão. O GitHub desativa agendamentos de repositórios públicos após 60 dias sem atividade. Qualquer agendador que envie `Authorization: Bearer <CRON_SECRET>` a `/api/cron/tick` também funciona.
+Já configurados em `vercel.json` (Vercel Schedules) e ativos a cada deploy de produção. Dependem só de `CRON_SECRET`, que a Vercel envia sozinha à rota `/api/cron/tick`. No Hobby, 15 minutos é o menor intervalo e cada execução pode atrasar até 15 minutos.
 
 ## 6. Primeiro acesso e conferência
 
@@ -60,7 +55,6 @@ O fluxo precisa estar na branch padrão. O GitHub desativa agendamentos de repos
 ## Limites dos planos gratuitos
 
 - **Vercel Hobby** é restrito a uso [pessoal ou não comercial](https://vercel.com/legal/terms). Uso pela administração, por empresa ou com cobrança pode exigir o Pro. Confirme com a Vercel.
-- O [cron do Hobby](https://vercel.com/docs/cron-jobs/usage-and-pricing) roda uma vez por dia, em qualquer minuto da hora marcada; daí o passo 5.
 - **Neon Free** tem [cota mensal de computação](https://neon.com/pricing) e suspende o banco após 5 minutos parado; o primeiro acesso seguinte demora um pouco mais. Avisos a cada 15 minutos usam por volta de 60 das 100 CU-horas mensais (estimativa com 0,25 CU); intervalos menores podem esgotar a cota e suspender o banco. Acompanhe o painel no primeiro mês.
 
 ## Backup e retorno

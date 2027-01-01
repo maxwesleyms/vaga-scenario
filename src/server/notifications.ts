@@ -49,9 +49,9 @@ export async function dispatchEmails(db: Db, limit = 20) {
       }
       try {
         await sendMail({
-          to, subject: `Vagas Cenário: ${n.title}`, heading: n.title,
+          to, subject: `Vaga Scenario: ${n.title}`, heading: n.title,
           lines: [n.body, "Você recebe este aviso porque autorizou notificações por e-mail."].filter(Boolean),
-          action: { label: "Abrir no Vagas Cenário", url },
+          action: { label: "Abrir no Vaga Scenario", url },
         });
         await tx.update(notifications).set({ emailState: "sent" }).where(eq(notifications.id, n.id));
         return "enviado";

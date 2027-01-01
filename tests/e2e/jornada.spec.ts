@@ -143,7 +143,7 @@ test("libera a vaga, recusa conflito e gera a mensagem do WhatsApp", async () =>
   await expect(resident.getByText("Vaga liberada. Agora envie o link")).toBeVisible();
   await healthy(resident);
   const text = new URL((await resident.getByRole("link", { name: "Compartilhar pelo WhatsApp" }).getAttribute("href"))!).searchParams.get("text")!;
-  for (const s of ["VAGAS CENÁRIO", "Vaga: G-025", "Condomínio: Scenario Campolim", start.split("-").reverse().join("/")]) expect(text).toContain(s);
+  for (const s of ["VAGA SCENARIO", "Vaga: G-025", "Condomínio: Scenario Campolim", start.split("-").reverse().join("/")]) expect(text).toContain(s);
   expect(text).not.toMatch(/Marina|exemplo\.com|101/);
   inviteUrl = /https?:\/\/\S+\/v\/\S+/.exec(text)![0];
   await resident.goto("/app/vagas/liberar");

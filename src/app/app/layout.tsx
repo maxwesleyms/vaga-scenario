@@ -19,7 +19,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto max-w-6xl px-4 pb-28 sm:px-6 md:pb-12">
       <header className="flex items-center justify-between gap-2 py-3">
-        <Link href="/app" aria-label="Vagas Cenário, painel"><Logo size={30} /></Link>
+        <Link href="/app" aria-label="Vaga Scenario, painel"><Logo size={30} /></Link>
         <div className="hidden md:block"><AppNav /></div>
         <div className="flex">
           <span className="hidden sm:block"><Preferences /></span>

@@ -24,7 +24,7 @@ describe("calendário", () => {
   const ics = buildIcs(event);
   const plain = ics.replace(/\r\n /g, "");
   it("traz título, horários e os dois lembretes", () => {
-    expect(plain).toContain("SUMMARY:VAGAS CENÁRIO - Utilização de vaga");
+    expect(plain).toContain("SUMMARY:VAGA SCENARIO - Utilização de vaga");
     expect(plain).toContain("DTSTART:20270115T110000Z\r\nDTEND:20270115T210000Z");
     expect(plain).toContain("TRIGGER:-PT1H");
     expect(plain).toMatch(/TRIGGER;RELATED=END:PT0S\r\nDESCRIPTION:A liberação da vaga G-025 foi encerrada/);
@@ -43,7 +43,7 @@ describe("calendário", () => {
 
 it("mensagem do WhatsApp contém o necessário e o link íntegro", () => {
   const text = shareMessage({ spot: "G-025", condominium: "Cenário", start, end, url: "https://exemplo/v/tok" });
-  for (const s of ["VAGAS CENÁRIO", "Vaga: G-025", "Condomínio: Cenário", "15/01/2027 às 08:00", "15/01/2027 às 18:00", "https://exemplo/v/tok"]) expect(text).toContain(s);
+  for (const s of ["VAGA SCENARIO", "Vaga: G-025", "Condomínio: Cenário", "15/01/2027 às 08:00", "15/01/2027 às 18:00", "https://exemplo/v/tok"]) expect(text).toContain(s);
   expect(new URL(whatsappUrl(text)).searchParams.get("text")).toBe(text);
 });
 

@@ -8,6 +8,7 @@ function key(purpose: string) {
   if (!secret || secret.length < 32) throw new Error("APP_SECRET ausente ou com menos de 32 caracteres");
   let k = keys.get(purpose);
   if (!k) {
+    // Sal fixo: não renomear. Mudá-lo invalida sessões, links, convites e contatos cifrados.
     k = Buffer.from(hkdfSync("sha256", secret, "vagas-cenario", purpose, 32));
     keys.set(purpose, k);
   }

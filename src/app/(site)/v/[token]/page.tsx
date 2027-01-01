@@ -12,7 +12,7 @@ import { VISITOR_STEPS } from "@/lib/tutorial-steps";
 import { getInvitation } from "@/server/reservations";
 import { getCurrent } from "@/server/session";
 
-export const metadata: Metadata = { title: "Convite para usar uma vaga", robots: { index: false }, openGraph: { title: "Vagas Cenário", description: "Uma vaga foi disponibilizada para você." } };
+export const metadata: Metadata = { title: "Convite para usar uma vaga", robots: { index: false }, openGraph: { title: "Vaga Scenario", description: "Uma vaga foi disponibilizada para você." } };
 const CLOSED = { cancelled: ["Esta liberação foi cancelada", "Fale com quem enviou o convite."], expired: ["O período desta vaga já terminou", "Peça um novo link, se ainda precisar."], taken: ["Esta vaga já foi reservada", "Se foi você, abra o link da sua reserva."] } as const;
 
 export default async function Page({ params }: PageProps<"/v/[token]">) {

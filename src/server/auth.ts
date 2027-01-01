@@ -41,7 +41,7 @@ export async function createChallenge(
   });
   if (!o.decoy)
     await background(() => sendMail({
-      to: o.email, subject: `${code} é seu código do Vagas Cenário`, heading: `Use este código para ${PURPOSE_TEXT[o.purpose]}`,
+      to: o.email, subject: `${code} é seu código do Vaga Scenario`, heading: `Use este código para ${PURPOSE_TEXT[o.purpose]}`,
       code, lines: [`Ele vale por ${CODE_MINUTES} minutos e só pode ser usado uma vez.`, "Se não foi você que pediu, ignore este e-mail. Nunca compartilhe o código."],
     }));
   else if (o.insteadMail) await background(() => sendMail({ to: o.email, ...o.insteadMail! }));
@@ -127,7 +127,7 @@ export async function startSignup(db: Db, input: SignupInput) {
     email: input.email, purpose: "signup", decoy: Boolean(existing),
     payload: { name: input.name, passwordHash, apartmentId: apt.id, condominiumId: apt.condominiumId },
     insteadMail: {
-      subject: "Você já tem conta no Vagas Cenário", heading: "Você já tem uma conta",
+      subject: "Você já tem conta no Vaga Scenario", heading: "Você já tem uma conta",
       lines: ["Recebemos um pedido de cadastro com este e-mail, mas ele já está em uso.", "Entre com sua senha ou crie uma nova, se tiver esquecido."],
       action: { label: "Entrar", url: `${appUrl()}/entrar` },
     },
@@ -177,7 +177,7 @@ export async function issueInvite(
     return row!;
   });
   await background(() => sendMail({
-    to: o.email, subject: "Seu convite para o Vagas Cenário", heading: `Olá, ${o.name}! Seu acesso está pronto para ser ativado`,
+    to: o.email, subject: "Seu convite para o Vaga Scenario", heading: `Olá, ${o.name}! Seu acesso está pronto para ser ativado`,
     lines: ["Abra o link para confirmar seu e-mail e definir sua senha.", "O convite vale por 72 horas e só pode ser usado uma vez."],
     action: { label: "Ativar meu acesso", url: `${appUrl()}/ativar/${token}` },
   }));
@@ -285,7 +285,7 @@ export async function finishSensitive(db: Db, userId: string, sessionId: string,
     await audit(tx, { actorId: userId, action: purpose === "password" ? "alterar_senha" : "alterar_email", resource: "usuario", resourceId: userId });
   });
   await background(() => sendMail({
-    to: before!.email, subject: "Alteração na sua conta do Vagas Cenário", heading: purpose === "password" ? "Sua senha foi alterada" : "O e-mail da sua conta foi alterado",
+    to: before!.email, subject: "Alteração na sua conta do Vaga Scenario", heading: purpose === "password" ? "Sua senha foi alterada" : "O e-mail da sua conta foi alterado",
     lines: ["Encerramos as outras sessões abertas.", "Se não foi você, recupere o acesso e fale com o suporte."],
   }));
 }

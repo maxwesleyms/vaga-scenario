@@ -11,7 +11,7 @@ import { Motion } from "@/components/motion";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
-  title: { default: "Vagas Cenário", template: "%s | Vagas Cenário" },
+  title: { default: "Vaga Scenario", template: "%s | Vaga Scenario" },
   description: "Compartilhe sua vaga de garagem com moradores e visitantes do condomínio, com hora para começar e terminar.",
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: dark)", color: "#0c1416" }, { color: "#eef3f3" }] };
