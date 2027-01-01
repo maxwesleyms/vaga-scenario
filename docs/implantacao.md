@@ -31,7 +31,7 @@ Não ligue o banco de produção ao ambiente *Preview*.
 
 ## 3. E-mail
 
-Com SMTP, use a caixa `no-reply@onevolt.com.br` já existente. Com Resend, verifique o domínio no painel deles.
+Com SMTP, use a caixa `no-reply@onevolt.com.br` já existente. No iCloud: `smtp.mail.me.com`, porta 587, usuário igual ao endereço principal do iCloud e uma senha específica de app (a senha normal é recusada com erro 535). Com Resend, verifique o domínio no painel deles.
 No DNS, confira **SPF** (um único registro, incluindo o provedor), **DKIM** (chave dada pelo provedor) e **DMARC**, por exemplo `_dmarc` TXT `v=DMARC1; p=none; rua=mailto:suporte@onevolt.com.br`, endurecendo depois.
 
 Sem e-mail configurado, cadastro, primeiro acesso e recuperação mostram um aviso e não prosseguem.

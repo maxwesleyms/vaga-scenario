@@ -19,7 +19,7 @@ Precisam de um PostgreSQL local; os endereços padrão estão em `tests/integrat
 
 ## Ainda não testado
 
-- Envio real por SMTP ou Resend (os testes gravam os e-mails em arquivo).
+- Envio por Resend. Por SMTP, o e-mail de primeiro acesso foi enviado em produção e recebido em 01/01/2027; os demais modelos só foram testados em arquivo.
 - Gravação do evento dentro do Google Agenda, Outlook e Apple.
 - Aparelhos físicos e leitores de tela com pessoas.
 - Carga elevada e teste de invasão.
