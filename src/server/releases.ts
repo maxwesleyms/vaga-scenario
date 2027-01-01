@@ -6,7 +6,7 @@ import { type Access, requireCan } from "./access";
 import { audit } from "./audit";
 import { hashToken, releaseToken } from "./crypto";
 import { DomainError, pgError } from "./errors";
-import { holdsSpot, otherHousemates } from "./household";
+import { holdsSpot, managesRelease, notifyManagers } from "./household";
 import { notifyGuest, notifyUser } from "./notifications";
 
 type Condo = typeof condominiums.$inferSelect;
@@ -50,9 +50,7 @@ export async function createRelease(
         type: "liberada", title: `Vaga ${spot.identifier} liberada`, body: formatPeriod(i.start, i.end, condo.timezone),
         href: `/app/liberacoes/${id}`, dedupeKey: `liberada:${id}`,
       });
-      for (const m of await otherHousemates(tx, spot.apartmentId, access.user.id)) await notifyUser(tx, m.id, {
-        type: "liberada", title: `${access.user.name} liberou a vaga ${spot.identifier}`, body: formatPeriod(i.start, i.end, condo.timezone), href: "/app/vagas", dedupeKey: `liberada:${id}:${m.id}`,
-      });
+      await notifyManagers(tx, id, { type: "liberada", title: `${access.user.name} liberou a vaga ${spot.identifier}`, body: formatPeriod(i.start, i.end, condo.timezone), href: `/app/liberacoes/${id}`, dedupeKey: `liberada:${id}` }, access.user.id);
       return rel!;
     });
   } catch (e) {
@@ -62,9 +60,10 @@ export async function createRelease(
 }
 
 async function ownRelease(tx: Tx, access: Access, id: string) {
-  const [r] = await tx.select().from(releases).where(and(eq(releases.id, id), eq(releases.createdBy, access.user.id))).for("update");
+  const [r] = await tx.select({ release: releases, spot: spots.identifier, active: spots.active }).from(releases).innerJoin(spots, eq(spots.id, releases.spotId))
+    .where(and(eq(releases.id, id), managesRelease(access.user.id))).for("update", { of: releases });
   if (!r) throw new DomainError("Liberação não encontrada.");
-  return r;
+  return { ...r.release, spot: r.spot, spotActive: r.active };
 }
 
 export async function cancelRelease(db: Db, access: Access, id: string) {
@@ -76,12 +75,42 @@ export async function cancelRelease(db: Db, access: Access, id: string) {
       .where(and(eq(reservations.releaseId, id), inArray(reservations.status, ["pending", "confirmed"]))).returning();
     for (const g of gone)
       await notifyGuest(tx, g.id, { type: "cancelada", title: "Sua reserva foi cancelada", body: "O morador cancelou a liberação da vaga.", dedupeKey: `cancelada:g:${g.id}` });
-    const [spot] = await tx.select().from(spots).where(eq(spots.id, r.spotId));
-    for (const m of await otherHousemates(tx, spot!.apartmentId, access.user.id)) await notifyUser(tx, m.id, {
-      type: "cancelada", title: `${access.user.name} cancelou a liberação da vaga ${spot!.identifier}`, body: "A vaga voltou a ser do apartamento nesse período.", href: "/app/vagas", dedupeKey: `liberacao-cancelada:${id}:${m.id}`,
-    });
+    await notifyManagers(tx, id, { type: "cancelada", title: `${access.user.name} cancelou a liberação da vaga ${r.spot}`, body: "A vaga voltou a ser do apartamento nesse período.", href: `/app/liberacoes/${id}`, dedupeKey: `liberacao-cancelada:${id}` }, access.user.id);
     await audit(tx, { actorId: access.user.id, condominiumId: r.condominiumId, action: "cancelar", resource: "liberacao", resourceId: id });
   });
+}
+
+/**
+ * Altera uma liberação aberta; o link continua o mesmo. Com reserva em andamento o período não muda,
+ * porque foi combinado com quem vai usar. Sem `period`, só orientações e visibilidade são alteradas.
+ */
+export async function updateRelease(db: Db, access: Access, id: string, i: { period?: { start: Date; end: Date }; visibility: "link" | "community"; notes: string }) {
+  try {
+    await db.transaction(async (tx) => {
+      const r = await ownRelease(tx, access, id);
+      requireCan(access, "liberacoes.criar", r.condominiumId);
+      const [condo] = await tx.select().from(condominiums).where(eq(condominiums.id, r.condominiumId));
+      if (r.status !== "active" || r.endsAt <= new Date()) throw new DomainError("Esta liberação já foi encerrada.");
+      if (!condo!.active || !r.spotActive) throw new DomainError("Esta vaga está inativa.");
+      if (i.visibility === "community" && r.visibility !== "community" && !condo!.allowCommunity) throw new DomainError("Este condomínio permite apenas compartilhamento por link.");
+      const [booked] = await tx.select({ id: reservations.id }).from(reservations).where(and(eq(reservations.releaseId, id), inArray(reservations.status, ["pending", "confirmed"])));
+      const { start, end } = i.period ?? { start: r.startsAt, end: r.endsAt };
+      const sameStart = start.getTime() === r.startsAt.getTime(), moved = !sameStart || end.getTime() !== r.endsAt.getTime();
+      if (moved) {
+        if (booked) throw new DomainError("Alguém já reservou esta vaga. Para mudar o período, cancele a reserva primeiro.");
+        if (end <= new Date()) throw new DomainError("O término não pode estar no passado.", { endTime: "Horário já passou" });
+        // Início já passado continua válido se não foi alterado.
+        assertPeriod(condo!, start, end, sameStart ? start : new Date());
+      }
+      await tx.update(releases).set({ startsAt: start, endsAt: end, visibility: i.visibility, notes: i.notes }).where(eq(releases.id, id));
+      if (booked && i.notes !== r.notes) await notifyGuest(tx, booked.id, { type: "orientacoes", title: "O morador mudou as orientações da vaga", body: i.notes || "As orientações foram removidas.", dedupeKey: `orientacoes:${booked.id}:${Date.now()}` });
+      await notifyManagers(tx, id, { type: "liberada", title: `${access.user.name} alterou a liberação da vaga ${r.spot}`, body: formatPeriod(start, end, condo!.timezone), href: `/app/liberacoes/${id}`, dedupeKey: `alterada:${id}:${Date.now()}` }, access.user.id);
+      await audit(tx, { actorId: access.user.id, condominiumId: r.condominiumId, action: "editar", resource: "liberacao", resourceId: id, meta: { periodo: moved } });
+    });
+  } catch (e) {
+    if (pgError(e).code === "23P01") throw new DomainError("Esta vaga já tem uma liberação nesse período.", { startDate: "Conflito de período" });
+    throw e;
+  }
 }
 
 /** Troca o token: o link anterior deixa de funcionar imediatamente. */

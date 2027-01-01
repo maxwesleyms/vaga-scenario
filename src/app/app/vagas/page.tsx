@@ -20,7 +20,7 @@ export default async function Page() {
           <p className="font-display text-4xl font-light">{s.identifier}</p><p className="mt-1"><StatusBadge status={status.get(s.id) ?? "busy"} /></p>
           <p className="mt-2 text-muted">{unit && `${unit.block}, apto ${unit.number}. `}{condo.name}{s.location && `. ${s.location}`}{s.size && `. Tamanho ${s.size}`}</p>
           {mates.length > 0 && <p className="mt-2">Compartilhada com {names(mates)}, do mesmo apartamento.</p>}
-          {releases.map((r) => <p key={r.startsAt.toISOString()} className="mt-2 rounded-xl bg-brand-soft p-3 text-sm text-ink">Liberada por {r.by}: {formatPeriod(r.startsAt, r.endsAt, condo.timezone)}</p>)}
+          {releases.map((r) => <p key={r.startsAt.toISOString()} className="mt-2 rounded-xl bg-brand-soft p-3 text-sm text-ink">Liberada por {r.by}: {formatPeriod(r.startsAt, r.endsAt, condo.timezone)}. <Link className="link" href={`/app/liberacoes/${r.id}`}>Abrir</Link></p>)}
           <span className="mt-5" />
           {s.active && <Link href={`/app/vagas/liberar?vaga=${s.id}`} className="btn btn-primary mt-auto">Liberar esta vaga</Link>}
         </li>))}</ul> : <Empty title="Nenhuma vaga vinculada a você">{choices.length ? <Link className="link" href="/app/minha-vaga">Escolher minha vaga no mapa</Link> : "Só a administração pode vincular ou alterar a vaga do apartamento."}</Empty>}

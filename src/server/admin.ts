@@ -11,7 +11,7 @@ import { audit } from "./audit";
 import { issueInvite, requestMembership, revokeSessions } from "./auth";
 import { decrypt, hashPassword, randomToken } from "./crypto";
 import { DomainError, ForbiddenError, pgError } from "./errors";
-import { handOverSpots, holdsSpot } from "./household";
+import { handOverSpots, holdsSpot, managesRelease } from "./household";
 import { notifyGuest, notifyUser } from "./notifications";
 import { adoptApartmentSpots } from "./spot-choice";
 
@@ -397,9 +397,9 @@ export async function setRatingHidden(db: Db, a: Access, id: string, hidden: boo
 
 /** Exibe o contato somente sob demanda e deixa registro de quem consultou. */
 export async function revealContact(db: Db, a: Access, reservationId: string) {
-  const [row] = await db.select({ r: reservations, owner: releases.createdBy }).from(reservations).innerJoin(releases, eq(releases.id, reservations.releaseId)).where(eq(reservations.id, reservationId));
+  const [row] = await db.select({ r: reservations, manages: managesRelease(a.user.id) }).from(reservations).innerJoin(releases, eq(releases.id, reservations.releaseId)).innerJoin(spots, eq(spots.id, releases.spotId)).where(eq(reservations.id, reservationId));
   if (!row) throw new DomainError("Reserva não encontrada.");
-  if (row.owner !== a.user.id) requireCan(a, "reservas.ver", row.r.condominiumId);
+  if (!row.manages) requireCan(a, "reservas.ver", row.r.condominiumId);
   await audit(db, { actorId: a.user.id, condominiumId: row.r.condominiumId, action: "consultar_contato", resource: "reserva", resourceId: reservationId });
   const c = decrypt(row.r.guestContact), p = decrypt(row.r.plate);
   return c ? [c, p && `placa ${p}`].filter(Boolean).join(", ") : "Dados já removidos pelo prazo de retenção";

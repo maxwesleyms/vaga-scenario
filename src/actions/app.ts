@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
-import { condominiums, consents, lgpdRequests, onboarding, spots, users } from "@/db/schema";
+import { condominiums, consents, lgpdRequests, onboarding, releases, spots, users } from "@/db/schema";
 import { zonedToUtc } from "@/lib/time";
 import * as v from "@/lib/validation";
 import { type ActionState, run } from "@/server/action";
@@ -16,8 +16,8 @@ import { randomToken } from "@/server/crypto";
 import { DomainError } from "@/server/errors";
 import { dispatchEmails, markRead } from "@/server/notifications";
 import { rateLimit } from "@/server/rate-limit";
-import { cancelRelease, createRelease, rotateLink } from "@/server/releases";
-import { holdsSpot } from "@/server/household";
+import { cancelRelease, createRelease, rotateLink, updateRelease } from "@/server/releases";
+import { holdsSpot, managesRelease } from "@/server/household";
 import * as reservations from "@/server/reservations";
 import { actionUser, clearChoiceLater, clearFlow, clearSession, clientIp, getCurrent, getFlow, setChoiceLater, setFlow } from "@/server/session";
 import { getSettings } from "@/server/settings";
@@ -43,6 +43,23 @@ export async function createReleaseAction(_: ActionState, form: FormData): S {
     const r = await createRelease(db, a, { spotId: d.spotId, start, end, visibility: d.visibility, notes: d.notes });
     await flush();
     return { redirect: `/app/liberacoes/${r.id}?nova=1` };
+  });
+}
+export async function updateReleaseAction(_: ActionState, form: FormData): S {
+  const date = v.isoDate.optional(), time = v.hhmm.optional();
+  return run(byId.extend({ startDate: date, startTime: time, endDate: date, endTime: time, visibility: z.enum(["link", "community"]).default("link"), notes: v.notes }), form, async (d) => {
+    const a = await actionUser();
+    const [c] = await db.select({ tz: condominiums.timezone }).from(releases).innerJoin(spots, eq(spots.id, releases.spotId)).innerJoin(condominiums, eq(condominiums.id, releases.condominiumId)).where(and(eq(releases.id, d.id), managesRelease(a.user.id)));
+    if (!c) throw new DomainError("Liberação não encontrada.");
+    let period;
+    if (d.startDate && d.startTime && d.endDate && d.endTime) {
+      const start = zonedToUtc(d.startDate, d.startTime, c.tz), end = zonedToUtc(d.endDate, d.endTime, c.tz);
+      if (!start || !end) throw new DomainError("Data ou horário inválido.");
+      period = { start, end };
+    }
+    await updateRelease(db, a, d.id, { period, visibility: d.visibility, notes: d.notes });
+    await flush();
+    return { redirect: `/app/liberacoes/${d.id}?alterada=1` };
   });
 }
 export async function cancelReleaseAction(_: ActionState, form: FormData): S {

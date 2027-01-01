@@ -5,7 +5,7 @@ import { apartments, blocks, condominiums, memberships, notifications, onboardin
 import type { MapSpot } from "@/lib/plan";
 import { spotStatus } from "@/lib/status";
 import type { Access } from "./access";
-import { holdsSpot, housemates } from "./household";
+import { holdsSpot, housemates, managesRelease } from "./household";
 
 /** Mapa com estados: não inclui nome, contato nem quem reservou. */
 export async function garageMap(condominiumId: string, userId?: string): Promise<MapSpot[]> {
@@ -46,17 +46,17 @@ export async function signupOptions() {
 const releaseColumns = { release: releases, spot: spots.identifier, location: spots.location, condominium: condominiums.name, timezone: condominiums.timezone };
 export const myReleases = (userId: string, open: boolean) => {
   const isOpen = and(eq(releases.status, "active"), gt(releases.endsAt, sql`now()`));
-  return db.select({ ...releaseColumns, reservation: reservations }).from(releases)
+  return db.select({ ...releaseColumns, reservation: reservations, by: sql<string | null>`case when ${releases.createdBy} <> ${userId} then ${users.name} end` }).from(releases).innerJoin(users, eq(users.id, releases.createdBy))
     .innerJoin(spots, eq(spots.id, releases.spotId)).innerJoin(condominiums, eq(condominiums.id, releases.condominiumId))
     .leftJoin(reservations, and(eq(reservations.releaseId, releases.id), inArray(reservations.status, ["pending", "confirmed", "completed"])))
-    .where(and(eq(releases.createdBy, userId), open ? isOpen : sql`not (${isOpen})`)).orderBy(open ? asc(releases.startsAt) : desc(releases.startsAt)).limit(100);
+    .where(and(managesRelease(userId), open ? isOpen : sql`not (${isOpen})`)).orderBy(open ? asc(releases.startsAt) : desc(releases.startsAt)).limit(100);
 };
 
 /** Liberações abertas à comunidade, só nos condomínios do morador, sem reserva e que não são dele. */
 export async function communityReleases(a: Access) {
   const ids = [...a.byCondo].filter(([, p]) => p.has("reservas.criar")).map(([id]) => id);
   if (!ids.length) return [];
-  return db.select({ ...releaseColumns, condo: condominiums }).from(releases)
+  return db.select({ ...releaseColumns, condo: condominiums, plan: spots.plan, floor: spots.floor }).from(releases)
     .innerJoin(spots, eq(spots.id, releases.spotId)).innerJoin(condominiums, eq(condominiums.id, releases.condominiumId))
     .leftJoin(reservations, and(eq(reservations.releaseId, releases.id), inArray(reservations.status, ["pending", "confirmed"])))
     .where(and(inArray(releases.condominiumId, ids), eq(releases.visibility, "community"), eq(releases.status, "active"), eq(spots.active, true), eq(condominiums.active, true),
@@ -75,7 +75,7 @@ export const mySpots = (userId: string) =>
 /** Com quem o morador divide as vagas do apartamento e o que essas pessoas liberaram. */
 export async function sharedSpots(userId: string) {
   const mine = await mySpots(userId), people = await housemates(db, [...new Set(mine.flatMap(({ spot }) => spot.apartmentId ?? []))]);
-  const others = mine.length ? await db.select({ spotId: releases.spotId, by: users.name, startsAt: releases.startsAt, endsAt: releases.endsAt }).from(releases).innerJoin(users, eq(users.id, releases.createdBy))
+  const others = mine.length ? await db.select({ id: releases.id, spotId: releases.spotId, by: users.name, startsAt: releases.startsAt, endsAt: releases.endsAt }).from(releases).innerJoin(users, eq(users.id, releases.createdBy))
     .where(and(inArray(releases.spotId, mine.map((m) => m.spot.id)), eq(releases.status, "active"), gt(releases.endsAt, sql`now()`), sql`${releases.createdBy} <> ${userId}`)).orderBy(asc(releases.startsAt)) : [];
   return mine.map((m) => ({ ...m, mates: people.filter((p) => p.apartmentId === m.spot.apartmentId && p.id !== userId).map((p) => p.name), releases: others.filter((r) => r.spotId === m.spot.id) }));
 }

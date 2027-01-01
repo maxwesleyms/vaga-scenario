@@ -3,8 +3,8 @@ import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { createContext, startTransition, useActionState, useContext, useEffect, useId, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import type { ActionState } from "@/server/action";
 
-const Ctx = createContext<{ state: ActionState; pending: boolean }>({ state: {}, pending: false });
-type Action = (s: ActionState, f: FormData) => Promise<ActionState>;
+export const FormContext = createContext<{ state: ActionState; pending: boolean }>({ state: {}, pending: false });
+export type Action = (s: ActionState, f: FormData) => Promise<ActionState>;
 
 /** Formulário ligado a uma Server Action, com erros por campo. Preserva o que foi digitado quando há erro. */
 export function ActionForm({ action, children, className = "grid gap-4", confirm, reset, quiet, hidden }: {
@@ -23,19 +23,19 @@ export function ActionForm({ action, children, className = "grid gap-4", confirm
     startTransition(() => dispatch(data));
   };
   return (
-    <Ctx value={{ state, pending }}>
+    <FormContext value={{ state, pending }}>
       <form ref={form} action={dispatch} onSubmit={submit} className={className} noValidate>
         {hidden && Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v ?? ""} />)}
         {children}
         {state.error && <p role="alert" className="basis-full text-sm text-busy">{state.error}</p>}
         {state.ok && state.message && !quiet && <p role="status" className="basis-full text-sm break-words text-available">{state.message}</p>}
       </form>
-    </Ctx>
+    </FormContext>
   );
 }
 
 export function Submit({ children, className = "btn btn-primary", ...p }: ComponentProps<"button">) {
-  const { pending } = useContext(Ctx);
+  const { pending } = useContext(FormContext);
   return (
     <button type="submit" {...p} className={className} aria-disabled={pending} aria-busy={pending}>
       {pending && <LoaderCircle size={18} className="animate-spin" aria-hidden />}{children}
@@ -44,7 +44,7 @@ export function Submit({ children, className = "btn btn-primary", ...p }: Compon
 }
 
 function useField(name: string, hint?: string) {
-  const { state } = useContext(Ctx);
+  const { state } = useContext(FormContext);
   const id = useId();
   const error = state.fields?.[name];
   return { id, error, aria: { "aria-invalid": Boolean(error), "aria-describedby": error ? `${id}-e` : hint ? `${id}-h` : undefined } };
@@ -78,8 +78,8 @@ export function PasswordField({ label, name, hint, ...p }: Base & ComponentProps
     </Wrap>
   );
 }
-export function CodeField() {
-  return <Field label="Código de 6 números" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="\d{6}" required autoFocus
+export function CodeField({ autoFocus = true }: { autoFocus?: boolean }) {
+  return <Field label="Código de 6 números" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="\d{6}" required autoFocus={autoFocus}
     className="input text-center font-display text-3xl tracking-[.4em]" hint="Vale por 10 minutos. Confira também a caixa de spam." />;
 }
 export function Select({ label, name, hint, children, ...p }: Base & ComponentProps<"select">) {

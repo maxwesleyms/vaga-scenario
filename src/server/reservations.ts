@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { Conn, Db, Tx } from "@/db";
 import { condominiums, consents, ratings, releases, reservations, spots } from "@/db/schema";
 import { formatPeriod } from "@/lib/time";
@@ -6,10 +6,14 @@ import { type Access, can, requireCan } from "./access";
 import { audit } from "./audit";
 import { encrypt, hashToken, reservationToken } from "./crypto";
 import { DomainError, ForbiddenError, pgError } from "./errors";
-import { holdsSpot } from "./household";
+import { holdsSpot, managesRelease, notifyManagers } from "./household";
 import { notifyGuest, notifyUser } from "./notifications";
 
 const TAKEN = "Esta vaga acabou de ser reservada por outra pessoa.";
+
+/** A vaga é do apartamento de quem abriu o convite? */
+export const isOwnInvitation = async (db: Conn, token: string, userId: string) =>
+  (await db.select({ id: releases.id }).from(releases).innerJoin(spots, eq(spots.id, releases.spotId)).where(and(eq(releases.tokenHash, hashToken(token)), or(eq(releases.createdBy, userId), holdsSpot(userId))))).length > 0;
 
 /** Dados mínimos que a página pública pode exibir. Nada sobre o morador. */
 export async function getInvitation(db: Conn, token: string) {
@@ -22,7 +26,7 @@ export async function getInvitation(db: Conn, token: string) {
   const state = r.status === "cancelled" || !spot.active || !condo.active ? "cancelled" as const
     : r.endsAt <= new Date() ? "expired" as const : taken ? "taken" as const : "open" as const;
   return {
-    state, ownerId: r.createdBy, spot: spot.identifier, location: spot.location, condominium: condo.name, address: [condo.address, condo.city].filter(Boolean).join(", "),
+    state, spot: spot.identifier, location: spot.location, condominium: condo.name, address: [condo.address, condo.city].filter(Boolean).join(", "),
     timezone: condo.timezone, startsAt: r.startsAt, endsAt: r.endsAt, notes: r.notes, rulesText: condo.rulesText, rulesVersion: condo.rulesVersion,
     requirePlate: condo.requirePlate, requiresApproval: condo.requiresApproval, plan: spot.plan, floor: spot.floor,
   };
@@ -66,7 +70,7 @@ export async function reserve(db: Db, i: ReserveInput) {
         { reservationId: id, userId: access?.user.id, kind: "email", version: "1", granted: i.emailOptIn && i.contactKind === "email" },
       ]);
       const period = formatPeriod(r.startsAt, r.endsAt, condo.timezone);
-      await notifyUser(tx, r.createdBy, {
+      await notifyManagers(tx, r.id, {
         type: "reservada", title: status === "pending" ? `Aprove o uso da vaga ${spot.identifier}` : `Vaga ${spot.identifier} reservada`,
         body: period, href: `/app/liberacoes/${r.id}`, dedupeKey: `reservada:${id}`,
       });
@@ -89,8 +93,8 @@ export async function getReservation(db: Conn, token: string) {
   return row ?? null;
 }
 
-async function lockById(tx: Tx, id: string) {
-  const [row] = await tx.select({ reservation: reservations, ownerId: releases.createdBy, spot: spots.identifier }).from(reservations)
+async function lockById(tx: Tx, id: string, userId?: string) {
+  const [row] = await tx.select({ reservation: reservations, ownerId: releases.createdBy, spot: spots.identifier, manages: userId ? managesRelease(userId) : sql<boolean>`false` }).from(reservations)
     .innerJoin(releases, eq(releases.id, reservations.releaseId)).innerJoin(spots, eq(spots.id, reservations.spotId))
     .where(eq(reservations.id, id)).for("update", { of: reservations });
   if (!row) throw new DomainError("Reserva não encontrada.");
@@ -99,8 +103,8 @@ async function lockById(tx: Tx, id: string) {
 
 export async function decideReservation(db: Db, access: Access, id: string, approve: boolean) {
   await db.transaction(async (tx) => {
-    const { reservation: r, ownerId, spot } = await lockById(tx, id);
-    if (ownerId !== access.user.id) throw new ForbiddenError();
+    const { reservation: r, manages, spot } = await lockById(tx, id, access.user.id);
+    if (!manages) throw new ForbiddenError();
     if (r.status !== "pending" || r.endsAt <= new Date()) throw new DomainError("Este pedido já foi respondido ou expirou.");
     await tx.update(reservations).set({ status: approve ? "confirmed" : "rejected" }).where(eq(reservations.id, id));
     await notifyGuest(tx, id, approve
@@ -113,18 +117,18 @@ export async function decideReservation(db: Db, access: Access, id: string, appr
 /** Quem pode cancelar: portador do link da reserva, conta que reservou, dono da liberação ou administração. */
 export async function cancelReservation(db: Db, id: string, by: { token: string } | { access: Access }) {
   await db.transaction(async (tx) => {
-    const { reservation: r, ownerId, spot } = await lockById(tx, id);
+    const { reservation: r, manages, spot } = await lockById(tx, id, "access" in by ? by.access.user.id : undefined);
     let guest = false;
     if ("token" in by) {
       if (r.tokenHash !== hashToken(by.token)) throw new ForbiddenError();
       guest = true;
     } else {
       guest = r.userId === by.access.user.id;
-      if (!guest && ownerId !== by.access.user.id && !can(by.access, "reservas.cancelar", r.condominiumId)) throw new ForbiddenError();
+      if (!guest && !manages && !can(by.access, "reservas.cancelar", r.condominiumId)) throw new ForbiddenError();
     }
     if (!["pending", "confirmed"].includes(r.status) || r.endsAt <= new Date()) throw new DomainError("Esta reserva já foi encerrada.");
     await tx.update(reservations).set({ status: "cancelled" }).where(eq(reservations.id, id));
-    await notifyUser(tx, ownerId, {
+    await notifyManagers(tx, r.releaseId, {
       type: "cancelada", title: `Reserva da vaga ${spot} cancelada`, body: "A vaga voltou a ficar disponível no período liberado.",
       href: `/app/liberacoes/${r.releaseId}`, dedupeKey: `cancelada:o:${id}`,
     });

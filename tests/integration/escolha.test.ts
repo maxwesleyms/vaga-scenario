@@ -4,8 +4,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { access, db, hours, makeCondo, makeUser, resetDb } from "./helpers";
 import { apartments, auditLogs, memberships, notifications, onboarding, releases, spots, userRoles } from "@/db/schema";
 import * as admin from "@/server/admin";
-import { cancelRelease, createRelease } from "@/server/releases";
-import { reserve } from "@/server/reservations";
+import { releaseToken } from "@/server/crypto";
+import { cancelRelease, createRelease, updateRelease } from "@/server/releases";
+import { cancelReservation, reserve } from "@/server/reservations";
 import { choiceSpots, chooseSpots, pendingChoices, reopenChoice } from "@/server/spot-choice";
 
 type C = Awaited<ReturnType<typeof makeCondo>>;
@@ -147,9 +148,31 @@ describe("escolha da vaga pelo morador", () => {
     expect(await told(m.a.user.id, "liberada")).toBe(1);
     await expect(make(m.a, 51)).rejects.toThrow(/já tem uma liberação/);
     await expect(reserve(db, { via: { releaseId: r.id, access: m.a }, name: "Eu", contact: "eu@exemplo.com", contactKind: "email", emailOptIn: false, rulesVersion: c.condo.rulesVersion })).rejects.toThrow(/Esta vaga é sua/);
-    await expect(cancelRelease(db, m.a, r.id)).rejects.toThrow(/não encontrada/);
-    await cancelRelease(db, mate, r.id);
-    expect(await told(m.a.user.id, "cancelada")).toBe(1);
+    // O outro morador altera e cancela; quem não é da unidade, não.
+    const edit = (who: typeof mate, from: number, hoursLong = 3) => updateRelease(db, who, r.id, { period: { start: hours(from), end: hours(from + hoursLong) }, visibility: "link", notes: "Portão azul" });
+    await expect(edit(stranger.a, 53)).rejects.toThrow(/não encontrada/);
+    await edit(m.a, 53);
+    expect((await db.select().from(releases).where(eq(releases.id, r.id)))[0]).toMatchObject({ startsAt: hours(53), notes: "Portão azul", visibility: "link", tokenHash: r.tokenHash, createdBy: mate.user.id });
+    expect(await told(mate.user.id, "liberada")).toBe(2);
+    await expect(edit(m.a, -5)).rejects.toThrow(/passado/);
+    await expect(edit(m.a, 53, 100)).rejects.toThrow(/até 72 horas/);
+    const clash = await make(mate, 60);
+    await expect(edit(m.a, 59)).rejects.toThrow(/já tem uma liberação/);
+    await cancelRelease(db, mate, clash.id);
+    // Com reserva, o período trava; orientações continuam editáveis.
+    const { id: booked } = await reserve(db, { via: { token: releaseToken(r.id, 1) }, name: "Caio", contact: "15988887777", contactKind: "phone", emailOptIn: false, rulesVersion: c.condo.rulesVersion });
+    await expect(edit(m.a, 54)).rejects.toThrow(/já reservou/);
+    await updateRelease(db, m.a, r.id, { visibility: "link", notes: "Portão verde" });
+    expect(await admin.revealContact(db, m.a, booked)).toContain("15988887777");
+    await expect(admin.revealContact(db, stranger.a, booked)).rejects.toThrow();
+    await expect(cancelReservation(db, booked, { access: stranger.a })).rejects.toThrow();
+    await cancelReservation(db, booked, { access: m.a });
+    await cancelRelease(db, m.a, r.id);
+    await expect(edit(mate, 55)).rejects.toThrow(/encerrada/);
+    // A vaga muda de família: a nova não alcança contatos das liberações antigas.
+    await db.update(spots).set({ apartmentId: stranger.apt.id }).where(eq(spots.id, s.id));
+    await expect(admin.revealContact(db, stranger.a, booked)).rejects.toThrow();
+    await db.update(spots).set({ apartmentId: m.apt.id }).where(eq(spots.id, s.id));
     // Quem escolheu sai da unidade: a vaga fica com quem continua nela.
     const leave = async (who: typeof mate) => admin.decideMembership(db, c.manager, (await db.select().from(memberships).where(and(eq(memberships.userId, who.user.id), eq(memberships.apartmentId, m.apt.id))))[0]!.id, false);
     await leave(m.a);

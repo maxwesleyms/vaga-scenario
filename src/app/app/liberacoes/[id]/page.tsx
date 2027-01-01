@@ -1,4 +1,4 @@
-import { MessageCircle } from "lucide-react";
+import { MessageCircle, Pencil } from "lucide-react";
 import { and, desc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,21 +7,22 @@ import { ActionForm, Submit } from "@/components/form";
 import { CopyButton } from "@/components/share";
 import { Empty, Notice, PageHead, ReservationBadge, Rows } from "@/components/ui";
 import { db } from "@/db";
-import { condominiums, releases, reservations, spots } from "@/db/schema";
+import { condominiums, releases, reservations, spots, users } from "@/db/schema";
 import { formatDateTime } from "@/lib/time";
 import { shareMessage, whatsappUrl } from "@/lib/whatsapp";
 import { releaseToken } from "@/server/crypto";
 import { appUrl } from "@/server/email";
+import { managesRelease } from "@/server/household";
 import { requireUser } from "@/server/session";
 
 export const metadata = { title: "Liberação" };
 export default async function Page({ params, searchParams }: PageProps<"/app/liberacoes/[id]">) {
   const a = await requireUser(), { id } = await params, q = await searchParams;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const [row] = await db.select({ r: releases, spot: spots, condo: condominiums }).from(releases).innerJoin(spots, eq(spots.id, releases.spotId)).innerJoin(condominiums, eq(condominiums.id, releases.condominiumId))
-    .where(and(eq(releases.id, id), eq(releases.createdBy, a.user.id)));
+  const [row] = await db.select({ r: releases, spot: spots, condo: condominiums, by: users.name }).from(releases).innerJoin(users, eq(users.id, releases.createdBy)).innerJoin(spots, eq(spots.id, releases.spotId)).innerJoin(condominiums, eq(condominiums.id, releases.condominiumId))
+    .where(and(eq(releases.id, id), managesRelease(a.user.id)));
   if (!row) notFound();
-  const { r, spot, condo } = row, tz = condo.timezone;
+  const { r, spot, condo, by } = row, tz = condo.timezone;
   const uses = await db.select().from(reservations).where(eq(reservations.releaseId, id)).orderBy(desc(reservations.createdAt));
   const ended = r.endsAt <= new Date(), open = r.status === "active" && !ended;
   const taken = uses.some((u) => ["pending", "confirmed"].includes(u.status));
@@ -31,9 +32,10 @@ export default async function Page({ params, searchParams }: PageProps<"/app/lib
     <div className="mx-auto max-w-3xl">
       <PageHead title={`Vaga ${spot.identifier}`}>{open ? (taken ? "Liberada e com utilização marcada." : "Liberada. Falta alguém confirmar o uso.") : r.status === "cancelled" ? "Liberação cancelada." : "Liberação encerrada."}</PageHead>
       {q.nova && open && !taken && <Notice>Vaga liberada. Agora envie o link para quem vai usar.</Notice>}
+      {q.alterada && open && <Notice>Alterações salvas. O link continua o mesmo{!taken && "; se já enviou a mensagem, avise quem recebeu"}.</Notice>}
       <div className="grid gap-6">
-        <section className="card"><Rows items={[["Condomínio", condo.name], ["Início", formatDateTime(r.startsAt, tz)], ["Término", formatDateTime(r.endsAt, tz)], ["Quem pode ver", r.visibility === "community" ? "Quem tem o link e moradores" : "Somente quem tem o link"], ...(r.notes ? [["Orientações", r.notes] as [string, string]] : [])]} />
-          {open && <ActionForm action={cancelReleaseAction} hidden={{ id }} confirm={taken ? "Cancelar a liberação e a reserva já feita? Quem reservou será avisado." : "Cancelar esta liberação?"} className="mt-3"><Submit className="btn btn-danger">Cancelar liberação</Submit></ActionForm>}
+        <section className="card"><Rows items={[["Condomínio", condo.name], ["Início", formatDateTime(r.startsAt, tz)], ["Término", formatDateTime(r.endsAt, tz)], ...(r.createdBy !== a.user.id ? [["Liberada por", by] as [string, string]] : []), ["Quem pode ver", r.visibility === "community" ? "Quem tem o link e moradores" : "Somente quem tem o link"], ...(r.notes ? [["Orientações", r.notes] as [string, string]] : [])]} />
+          {open && <div className="mt-3 flex flex-wrap items-start gap-3"><Link href={`/app/liberacoes/${id}/editar`} className="btn btn-quiet"><Pencil size={18} aria-hidden />Alterar</Link><ActionForm action={cancelReleaseAction} hidden={{ id }} confirm={taken ? "Cancelar a liberação e a reserva já feita? Quem reservou será avisado." : "Cancelar esta liberação?"} className="grid gap-2"><Submit className="btn btn-danger">Cancelar liberação</Submit></ActionForm></div>}
         </section>
         {open && !taken && <section className="card"><h2>Compartilhar</h2><p className="mt-1 text-muted">A primeira pessoa que confirmar pelo link fica com a vaga.</p>
           <div className="mt-4 flex flex-wrap items-start gap-3">
@@ -51,7 +53,7 @@ export default async function Page({ params, searchParams }: PageProps<"/app/lib
               {u.status === "confirmed" && !ended && <ActionForm action={cancelReservationAction} hidden={{ id: u.id }} confirm="Cancelar esta reserva? A pessoa será avisada e a vaga continua liberada." className=""><Submit className="btn btn-danger btn-sm">Cancelar reserva</Submit></ActionForm>}
             </div></li>)}</ul> : <div className="mt-3"><Empty title="Ninguém confirmou ainda" /></div>}
         </section>
-        {ended && uses.some((u) => u.status === "completed" || u.status === "confirmed") && <Link className="link" href="/app/avaliacoes">Avaliar esta utilização</Link>}
+        {ended && r.createdBy === a.user.id && uses.some((u) => u.status === "completed" || u.status === "confirmed") && <Link className="link" href="/app/avaliacoes">Avaliar esta utilização</Link>}
       </div>
     </div>
   );

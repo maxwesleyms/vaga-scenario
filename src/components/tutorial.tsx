@@ -6,7 +6,7 @@ export type Step = { target?: string; title: string; text: string };
 const KEY = (p: string) => `vc_tutorial_${p}`;
 
 /** Guia com destaque do componente real. Conta: conclusão no servidor; visitante sem conta: no aparelho. */
-export function Tutorial({ profile, steps, done, onFinish }: { profile: string; steps: Step[]; done: boolean; onFinish?: (profile: string) => Promise<void> }) {
+export function Tutorial({ profile, steps, done, onFinish, label = "Rever tutorial" }: { label?: string; profile: string; steps: Step[]; done: boolean; onFinish?: (profile: string) => Promise<void> }) {
   const [i, setI] = useState<number | null>(null);
   const [box, setBox] = useState<DOMRect | null>(null);
   const [never, setNever] = useState(true);
@@ -44,7 +44,7 @@ export function Tutorial({ profile, steps, done, onFinish }: { profile: string; 
 
   return (
     <>
-      <button type="button" onClick={() => setI(0)} className="btn btn-quiet btn-sm"><CircleHelp size={18} aria-hidden />Rever tutorial</button>
+      <button type="button" onClick={() => setI(0)} className="btn btn-quiet btn-sm"><CircleHelp size={18} aria-hidden />{label}</button>
       <dialog ref={dialog} onCancel={(e) => { e.preventDefault(); finish(); }} aria-labelledby="tour-title" className="fixed inset-0 m-0 size-full max-h-none max-w-none overflow-hidden bg-transparent text-ink backdrop:bg-transparent">
         {step && i !== null && <>
           <div aria-hidden className="pointer-events-none fixed rounded-2xl transition-all duration-300" style={box

@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, ArrowRight, Building2, CarFront, Check, Layers, Maximize2 } from "lucide-react";
+import { ArrowRight, Building2, CarFront, Check, Layers, Maximize2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -8,8 +8,8 @@ import type { SpotPlan } from "@/db/schema";
 import { floorLabel, floorsOf, layoutSpots, sheetOf } from "@/lib/plan";
 import { boundsOf, FloorPlan, Guard, SchematicNote, useView, ViewToggle } from "./floor-plan";
 import { ActionForm, Submit } from "./form";
-import { Logo } from "./logo";
 import { useDark, useReduced } from "./preferences";
+import { WizardFrame } from "./wizard";
 
 const Scene = dynamic(() => import("./spot-picker-3d"), { ssr: false, loading: () => null });
 type Spot = { id: string; identifier: string; floor: number; plan: SpotPlan | null; location: string; free: boolean };
@@ -80,19 +80,15 @@ export function SpotWizard({ unit, name, count, first, spots }: {
   const plan = <FloorPlan placed={placed} bounds={bounds} sheet={sheet} selected={cur?.id ?? null} picks={picks} onSelect={pick} link={apt} />;
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-3xl flex-col px-4 sm:px-6">
-      <header className="flex items-center justify-between gap-3 py-3">
-        <Logo size={28} />
-        <form action={postponeChoiceAction}><button className="btn btn-sm text-muted">Depois</button></form>
-      </header>
-      <div role="progressbar" aria-label="Progresso" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={at + 1} aria-valuetext={`Passo ${at + 1} de ${steps.length}`} className="flex gap-1.5">
-        {steps.map((_, i) => <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${i <= at ? "bg-brand" : "bg-line"}`} />)}
-      </div>
-
-      <main id="conteudo" className="flex flex-1 flex-col overflow-x-clip pt-5 pb-4">
+    <WizardFrame at={at} total={steps.length} title={heading} titleRef={title} back={at > 0 ? back : undefined}
+      exit={<form action={postponeChoiceAction}><button className="btn btn-sm text-muted">Depois</button></form>}
+      status={<p aria-live="polite" className={note ? "pb-3 text-busy" : step.kind === "vaga" && cur ? "pb-3" : "sr-only"}>
+        {note || (step.kind === "vaga" && cur ? <><strong className="font-medium">Vaga {cur.identifier}</strong>, {floorLabel(cur.floor)}, para o {apt}</> : "")}
+      </p>}
+      primary={step.kind === "confirmar"
+        ? <ActionForm key={none ? "none" : picks.join()} action={chooseSpotAction} hidden={{ apartmentId: unit.id, spotIds: none ? "none" : picks.join(), sure: "on" }} className="grid flex-1 gap-2"><Submit className="btn btn-primary w-full">Confirmar</Submit></ActionForm>
+        : <button type="button" onClick={next} className="btn btn-primary flex-1">{step.kind === "inicio" ? "Começar" : "Próximo"}<ArrowRight size={18} aria-hidden /></button>}>
         <div key={at} className="step-in flex flex-1 flex-col">
-          <h1 ref={title} tabIndex={-1} className="outline-none">{heading}</h1>
-
           {step.kind === "inicio" && <div className="flex flex-1 flex-col justify-center gap-8 py-8">
             <div className="card flex items-center gap-4"><Building2 size={36} strokeWidth={1.5} className="shrink-0 text-brand" aria-hidden /><p><strong className="font-display text-2xl font-medium">{apt}</strong><br /><span className="text-muted">{unit.block}, {unit.condominium}</span></p></div>
             <p className="max-w-[46ch] text-lg text-muted">É rápido: diga o piso e toque na vaga no mapa. Você faz isso uma única vez.</p>
@@ -140,19 +136,6 @@ export function SpotWizard({ unit, name, count, first, spots }: {
             <p className="max-w-[46ch] text-lg text-muted">Ao confirmar, só a administração poderá alterar. {none ? "Se você tem vaga, volte e escolha no mapa." : "Se algo estiver errado, volte e corrija agora."}</p>
           </div>}
         </div>
-      </main>
-
-      <footer className="sticky bottom-0 -mx-4 border-t border-line bg-paper px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6">
-        <p aria-live="polite" className={note ? "pb-3 text-busy" : step.kind === "vaga" && cur ? "pb-3" : "sr-only"}>
-          {note || (step.kind === "vaga" && cur ? <><strong className="font-medium">Vaga {cur.identifier}</strong>, {floorLabel(cur.floor)}, para o {apt}</> : "")}
-        </p>
-        <div className="flex items-start gap-3">
-          {at > 0 && <button type="button" onClick={back} className="btn btn-quiet"><ArrowLeft size={18} aria-hidden />Voltar</button>}
-          {step.kind === "confirmar"
-            ? <ActionForm key={none ? "none" : picks.join()} action={chooseSpotAction} hidden={{ apartmentId: unit.id, spotIds: none ? "none" : picks.join(), sure: "on" }} className="grid flex-1 gap-2"><Submit className="btn btn-primary w-full">Confirmar</Submit></ActionForm>
-            : <button type="button" onClick={next} className="btn btn-primary flex-1">{step.kind === "inicio" ? "Começar" : "Próximo"}<ArrowRight size={18} aria-hidden /></button>}
-        </div>
-      </footer>
-    </div>
+    </WizardFrame>
   );
 }
