@@ -68,6 +68,9 @@ export async function clearFlow() {
 export async function setChoiceLater() {
   (await cookies()).set(name("vc_vaga"), "depois", { ...base(), maxAge: 12 * 3600 });
 }
+export async function clearChoiceLater() {
+  (await cookies()).delete({ name: name("vc_vaga"), ...base() });
+}
 export const choiceLater = async () => (await cookies()).get(name("vc_vaga"))?.value === "depois";
 
 export async function clientIp() {

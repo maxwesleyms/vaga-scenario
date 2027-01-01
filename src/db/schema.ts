@@ -29,6 +29,7 @@ export const condominiums = pgTable("condominiums", {
   rulesText: text("rules_text").notNull().default(""),
   rulesVersion: integer("rules_version").notNull().default(1),
   retentionDays: integer("retention_days").notNull().default(90),
+  spotsPerApartment: smallint("spots_per_apartment").notNull().default(1),
   createdAt: createdAt(),
 });
 
@@ -46,6 +47,10 @@ export const apartments = pgTable("apartments", {
   number: text("number").notNull(),
   // Escolha única da vaga pelo morador; preenchido, só a administração altera.
   spotChosenAt: at("spot_chosen_at"),
+  // Quantas vagas o apartamento tinha direito quando escolheu: se a administração aumentar, o morador escolhe as que faltam.
+  spotChosenCount: smallint("spot_chosen_count"),
+  // Vazio = padrão do condomínio (spots_per_apartment).
+  spotCount: smallint("spot_count"),
   createdAt: createdAt(),
 }, (t) => [
   unique("apartments_number_uq").on(t.blockId, t.number),

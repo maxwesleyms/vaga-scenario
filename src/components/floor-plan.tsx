@@ -60,10 +60,10 @@ export function boundsOf(placed: Placed[], sheet: Sheet): Bounds {
 }
 
 /** Planta 2D de um andar. `link`: texto do apartamento, ligado por uma linha à vaga selecionada. */
-export function FloorPlan({ placed, bounds: b, sheet, selected, onSelect, link }: {
-  placed: Placed[]; bounds: Bounds; sheet: Sheet; selected: string | null; onSelect: (id: string) => void; link?: string;
+export function FloorPlan({ placed, bounds: b, sheet, selected, onSelect, link, picks = [] }: {
+  placed: Placed[]; bounds: Bounds; sheet: Sheet; selected: string | null; onSelect: (id: string) => void; link?: string; /** Vagas já escolhidas, todas ligadas ao apartamento. */ picks?: string[];
 }) {
-  const cur = link ? placed.find((s) => s.id === selected) : undefined;
+  const chosen = link ? placed.filter((s) => picks.includes(s.id)) : [];
   const hasPlan = sheet !== null, tx = (Math.max(PLAN_TOWER.x, b.x) + PLAN_TOWER.x + PLAN_TOWER.w) / 2;
   const from = hasPlan ? { x: tx, y: PLAN_TOWER.y + PLAN_TOWER.h / 2 + 2 } : { x: b.x + b.w / 2, y: b.y - 2.6 };
   const top = link && !hasPlan ? 5 : 0;
@@ -75,7 +75,7 @@ export function FloorPlan({ placed, bounds: b, sheet, selected, onSelect, link }
       {sheet === 0 && <g><rect x={PLAN_RAMP.x} y={PLAN_RAMP.y} width={PLAN_RAMP.w} height={PLAN_RAMP.h} fill="var(--sunken)" stroke="var(--line)" strokeWidth=".15" /><text x={PLAN_RAMP.x + PLAN_RAMP.w / 2} y={PLAN_RAMP.y + 2.7} textAnchor="middle" fontSize="1.3" fill="var(--muted)">Rampa para o 2º piso</text></g>}
       {hasPlan && <g><rect x={PLAN_TOWER.x} y={PLAN_TOWER.y} width={PLAN_TOWER.w} height={PLAN_TOWER.h} fill="var(--sunken)" stroke="var(--line)" strokeWidth=".15" /><text x={tx} y={PLAN_TOWER.y + PLAN_TOWER.h / 2 - 1.5} textAnchor="middle" fontSize="1.6" fill="var(--muted)">Torre</text></g>}
       {placed.map((s) => {
-        const { x, y, w, h } = s.plan, on = s.id === selected;
+        const { x, y, w, h } = s.plan, on = s.id === selected || picks.includes(s.id);
         return (
           <g key={s.id} onClick={() => onSelect(s.id)} className="cursor-pointer">
             <rect x={x} y={y} width={w} height={h} fill={FILL[s.status]} fillOpacity={on ? 0.55 : 0.2} stroke={FILL[s.status]} strokeWidth={on || s.mine ? 0.3 : 0.12} strokeDasharray={s.status === "upcoming" ? ".5 .3" : undefined} />
@@ -84,7 +84,7 @@ export function FloorPlan({ placed, bounds: b, sheet, selected, onSelect, link }
         );
       })}
       {link && <g className="pointer-events-none">
-        {cur && <line key={cur.id} x1={from.x} y1={from.y} x2={cur.plan.x + cur.plan.w / 2} y2={cur.plan.y + cur.plan.h / 2} pathLength={1} className="draw-line" stroke="var(--brand)" strokeWidth=".4" strokeLinecap="round" />}
+        {chosen.map((cur) => <line key={cur.id} x1={from.x} y1={from.y} x2={cur.plan.x + cur.plan.w / 2} y2={cur.plan.y + cur.plan.h / 2} pathLength={1} className="draw-line" stroke="var(--brand)" strokeWidth=".4" strokeLinecap="round" />)}
         <rect x={from.x - 5} y={from.y - 1.7} width={10} height={3.4} rx={0.8} fill="var(--brand)" />
         <text x={from.x} y={from.y + 0.6} textAnchor="middle" fontSize="1.7" fill="var(--brand-ink)">{link}</text>
       </g>}

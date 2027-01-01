@@ -85,12 +85,22 @@ function parseNumbers(raw: string, what: string) {
   return [...out];
 }
 
-export async function addApartments(db: Db, a: Access, i: { condominiumId: string; blockId: string; numbers: string }) {
+export async function addApartments(db: Db, a: Access, i: { condominiumId: string; blockId: string; numbers: string; spotCount?: number | null }) {
   requireCan(a, "apartamentos.editar", i.condominiumId);
-  const values = parseApartments(i.numbers).map((number) => ({ condominiumId: i.condominiumId, blockId: i.blockId, number }));
+  const values = parseApartments(i.numbers).map((number) => ({ condominiumId: i.condominiumId, blockId: i.blockId, number, spotCount: i.spotCount ?? null }));
   const created = await friendly("Apartamento já cadastrado.", () => db.insert(apartments).values(values).onConflictDoNothing().returning({ id: apartments.id }));
   await audit(db, { actorId: a.user.id, condominiumId: i.condominiumId, action: "criar", resource: "apartamento", meta: { quantidade: created.length } });
   return created.length;
+}
+
+/** Quantas vagas têm os apartamentos informados; `null` volta ao padrão do condomínio. */
+export async function setSpotCount(db: Db, a: Access, i: { condominiumId: string; blockId: string; numbers: string; spotCount: number | null }) {
+  requireCan(a, "apartamentos.editar", i.condominiumId);
+  const rows = await db.update(apartments).set({ spotCount: i.spotCount })
+    .where(and(eq(apartments.condominiumId, i.condominiumId), eq(apartments.blockId, i.blockId), inArray(apartments.number, parseApartments(i.numbers)))).returning({ id: apartments.id });
+  if (!rows.length) throw new DomainError("Nenhum desses apartamentos está cadastrado neste bloco.", { numbers: "Confira os números" });
+  await audit(db, { actorId: a.user.id, condominiumId: i.condominiumId, action: "definir_vagas", resource: "apartamento", meta: { numeros: i.numbers.slice(0, 200), vagas: i.spotCount ?? "padrao", quantidade: rows.length } });
+  return rows.length;
 }
 
 export async function removeStructure(db: Db, a: Access, kind: "bloco" | "apartamento", id: string) {

@@ -29,7 +29,7 @@ export default async function Page({ searchParams }: PageProps<"/app">) {
     <div data-tour="painel">
       <PageHead title={`Olá, ${a.user.name.split(" ")[0]}`} action={<div className="flex flex-wrap gap-3">{canRelease && <Tutorial profile="morador" steps={RESIDENT_STEPS} done={done || choose} onFinish={finishTutorialAction} />}{canRelease && <Link href="/app/vagas/liberar" className="btn btn-primary" data-tour="liberar"><KeyRound size={18} aria-hidden />Liberar vaga</Link>}</div>} />
       {q.negado && <Notice tone="bad">Você não tem permissão para abrir aquela página.</Notice>}
-      {q.vaga === "ok" && !choose && <Notice>Pronto, sua vaga está ligada ao seu apartamento. Para mudar, fale com a administração.</Notice>}
+      {q.vaga === "ok" && !choose && <Notice>Pronto, sua escolha está ligada ao seu apartamento. Para mudar, fale com a administração.</Notice>}
       {choose && <Notice>Falta indicar a vaga do seu apartamento. <Link className="link" href="/app/minha-vaga">Escolher no mapa</Link></Notice>}
       {waiting.length > 0 && <Notice>Seu vínculo com {waiting.map((w) => `${w.block}, apto ${w.number} (${w.condominium})`).join("; ")} aguarda autorização da administração.</Notice>}
       {ask.length > 0 && <Notice>Há {ask.length === 1 ? "um pedido" : `${ask.length} pedidos`} de utilização esperando sua resposta. <Link className="link" href={`/app/liberacoes/${ask[0]!.release.id}`}>Responder</Link></Notice>}

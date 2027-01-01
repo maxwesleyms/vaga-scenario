@@ -24,8 +24,12 @@ const byId = z.object({ id: v.uuid });
 const decision = byId.extend({ decision: z.enum(["approve", "reject"]) });
 const int = (min: number, max: number) => z.coerce.number({ error: "Informe um número" }).int().min(min, `Mínimo ${min}`).max(max, `Máximo ${max}`);
 
+const target = z.string().regex(/^[0-9a-f-]{36}\|[0-9a-f-]{36}$/, "Selecione o bloco");
+/** Vazio = padrão do condomínio. */
+const spotCount = z.union([z.literal("").transform(() => null), int(0, 10)]);
+
 export async function saveCondominiumAction(_: ActionState, form: FormData): S {
-  return run(z.object({ id: v.optionalUuid, name: v.name, address: z.string().trim().max(200).default(""), city: z.string().trim().max(100).default(""), active: v.checkbox }), form, async ({ id, active, ...d }) => {
+  return run(z.object({ id: v.optionalUuid, name: v.name, address: z.string().trim().max(200).default(""), city: z.string().trim().max(100).default(""), spotsPerApartment: int(1, 10), active: v.checkbox }), form, async ({ id, active, ...d }) => {
     await admin.saveCondominium(db, await actionUser(), id, id ? { ...d, active } : d);
     return done(id ? "Condomínio atualizado." : "Condomínio criado.");
   });
@@ -40,9 +44,15 @@ export async function saveBlockAction(_: ActionState, form: FormData): S {
   return run(z.object({ id: v.optionalUuid, condominiumId: v.uuid, name: v.shortText("o nome do bloco", 40) }), form, async (d) => { await admin.saveBlock(db, await actionUser(), d); return done("Bloco salvo."); });
 }
 export async function addApartmentsAction(_: ActionState, form: FormData): S {
-  return run(z.object({ target: z.string().regex(/^[0-9a-f-]{36}\|[0-9a-f-]{36}$/, "Selecione o bloco"), numbers: z.string().trim().min(1, "Informe os números").max(5000) }), form, async (d) => {
+  return run(z.object({ target, numbers: z.string().trim().min(1, "Informe os números").max(5000), spotCount }), form, async (d) => {
     const [condominiumId, blockId] = d.target.split("|") as [string, string];
-    return done(`${await admin.addApartments(db, await actionUser(), { condominiumId, blockId, numbers: d.numbers })} apartamento(s) cadastrado(s).`);
+    return done(`${await admin.addApartments(db, await actionUser(), { condominiumId, blockId, numbers: d.numbers, spotCount: d.spotCount })} apartamento(s) cadastrado(s).`);
+  });
+}
+export async function setSpotCountAction(_: ActionState, form: FormData): S {
+  return run(z.object({ target, numbers: z.string().trim().min(1, "Informe os números").max(5000), spotCount }), form, async (d) => {
+    const [condominiumId, blockId] = d.target.split("|") as [string, string];
+    return done(`${await admin.setSpotCount(db, await actionUser(), { condominiumId, blockId, numbers: d.numbers, spotCount: d.spotCount })} apartamento(s) alterado(s).`);
   });
 }
 export async function removeStructureAction(_: ActionState, form: FormData): S {

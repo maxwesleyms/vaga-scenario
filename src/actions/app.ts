@@ -18,9 +18,9 @@ import { dispatchEmails, markRead } from "@/server/notifications";
 import { rateLimit } from "@/server/rate-limit";
 import { cancelRelease, createRelease, rotateLink } from "@/server/releases";
 import * as reservations from "@/server/reservations";
-import { actionUser, clearFlow, clearSession, clientIp, getCurrent, getFlow, setChoiceLater, setFlow } from "@/server/session";
+import { actionUser, clearChoiceLater, clearFlow, clearSession, clientIp, getCurrent, getFlow, setChoiceLater, setFlow } from "@/server/session";
 import { getSettings } from "@/server/settings";
-import { chooseSpot } from "@/server/spot-choice";
+import { chooseSpots } from "@/server/spot-choice";
 
 type S = Promise<ActionState>;
 const flush = () => background(() => dispatchEmails(db));
@@ -59,12 +59,13 @@ export async function decideReservationAction(_: ActionState, form: FormData): S
 export async function revealContactAction(_: ActionState, form: FormData): S {
   return run(byId, form, async (d) => ({ message: await admin.revealContact(db, await actionUser(), d.id) }));
 }
-/** Primeira escolha da vaga do apartamento. "none" = o apartamento não tem vaga. */
+/** Primeira escolha das vagas do apartamento, separadas por vírgula. "none" = o apartamento não tem vaga. */
 export async function chooseSpotAction(_: ActionState, form: FormData): S {
-  return run(z.object({ apartmentId: v.uuid, spotId: z.union([v.uuid, z.literal("none")], { error: "Escolha a vaga" }), sure: v.accepted("Confirme para continuar") }), form, async (d) => {
-    await chooseSpot(db, await actionUser(), { apartmentId: d.apartmentId, spotId: d.spotId === "none" ? null : d.spotId });
+  return run(z.object({ apartmentId: v.uuid, spotIds: z.string().regex(/^(none|[0-9a-f-]{36}(,[0-9a-f-]{36}){0,9})$/, "Escolha a vaga"), sure: v.accepted("Confirme para continuar") }), form, async (d) => {
+    await chooseSpots(db, await actionUser(), { apartmentId: d.apartmentId, spotIds: d.spotIds === "none" ? [] : d.spotIds.split(",") });
+    await clearChoiceLater();
     await flush(); refresh();
-    return { redirect: d.spotId === "none" ? "/app" : "/app?vaga=ok" };
+    return { redirect: d.spotIds === "none" ? "/app" : "/app?vaga=ok" };
   });
 }
 export async function postponeChoiceAction(): Promise<void> {

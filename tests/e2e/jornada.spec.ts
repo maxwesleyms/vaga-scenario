@@ -46,6 +46,10 @@ test("superadministrador faz o primeiro acesso sem senha padrão", async () => {
   await healthy(root);
   await root.getByRole("button", { name: "Enviar código" }).click();
   await expect(root.getByRole("status")).toContainText("Código enviado");
+  // O código pertence ao item 1: aparece antes do título do item 2.
+  const [code, step2] = await Promise.all([root.getByLabel("Código de 6 números").boundingBox(), root.getByRole("heading", { name: "2. Defina sua senha" }).boundingBox()]);
+  expect(code!.y + code!.height).toBeLessThan(step2!.y);
+  await root.screenshot({ path: "test-results/ativar.png", fullPage: true });
   await root.getByLabel("Código de 6 números").fill((await mail("suporte@onevolt.com.br", (m) => m.code)).code!);
   await root.getByLabel("Senha", { exact: true }).fill(PASS);
   await root.getByLabel("Confirmar senha").fill(PASS);
@@ -140,7 +144,7 @@ test("no primeiro acesso o morador autorizado escolhe a vaga, uma única vez", a
   await resident.getByLabel(/Confirmo que a vaga G-025 é do Apto 101/).check();
   await healthy(resident);
   await resident.getByRole("button", { name: "Confirmar minha vaga" }).click();
-  await expect(resident.getByText("sua vaga está ligada ao seu apartamento")).toBeVisible();
+  await expect(resident.getByText("sua escolha está ligada ao seu apartamento")).toBeVisible();
   await resident.goto("/app/minha-vaga");
   await expect(resident).toHaveURL(/\/app$/);
   await resident.goto("/app/vagas");
@@ -148,6 +152,35 @@ test("no primeiro acesso o morador autorizado escolhe a vaga, uma única vez", a
   await root.goto("/admin/vagas");
   await expect(root.locator("summary", { hasText: "Torre, 101. Marina Prado" })).toBeVisible();
   await healthy(root);
+});
+
+test("a administração dá uma segunda vaga ao apartamento e o morador completa a escolha", async () => {
+  await root.goto("/admin/apartamentos");
+  await root.locator("summary", { hasText: "Alterar quantas vagas um apartamento tem" }).click();
+  const form = root.locator("form", { hasText: "Salvar quantidade" }), setCount = async (n: string) => {
+    await form.getByLabel("Apartamentos", { exact: true }).fill("101"); await form.getByLabel("Vagas de cada um").fill(n);
+    await form.getByRole("button", { name: "Salvar quantidade" }).click();
+    await expect(root.getByText(n === "1" ? "1 vaga" : `${n} vagas`, { exact: true })).toBeVisible();
+  };
+  await setCount("3");
+  await healthy(root);
+  await resident.goto("/app");
+  await expect(resident.getByRole("heading", { name: "Quais são as suas 2 vagas?" })).toBeVisible();
+  const pick = (label: string) => resident.getByLabel("Ou escolha pelo número").selectOption({ label });
+  await pick("G-064");
+  await expect(resident.getByText("1 de 2 vagas escolhidas")).toBeVisible();
+  await expect(resident.getByRole("button", { name: "Confirmar minhas vagas" })).toHaveCount(0);
+  await pick("G-030");
+  await pick("G-031");
+  await expect(resident.getByText("Para trocar, remova uma delas.")).toBeVisible();
+  await resident.getByRole("button", { name: "Remover a vaga G-030" }).click();
+  await pick("G-065");
+  await resident.getByLabel(/Confirmo que as vagas G-064 e G-065 são do Apto 101/).check();
+  await healthy(resident);
+  await resident.getByRole("button", { name: "Confirmar minhas vagas" }).click();
+  await expect(resident.getByText("sua escolha está ligada ao seu apartamento")).toBeVisible();
+  await resident.goto("/app/vagas");
+  await expect(resident.getByRole("link", { name: "Liberar esta vaga" })).toHaveCount(3);
 });
 
 test("morador percorre o tutorial, que não volta depois de concluído", async () => {
@@ -164,7 +197,7 @@ test("morador percorre o tutorial, que não volta depois de concluído", async (
 
 test("libera a vaga, recusa conflito e gera a mensagem do WhatsApp", async () => {
   await resident.goto("/app/vagas");
-  await resident.getByRole("link", { name: "Liberar esta vaga" }).click();
+  await resident.getByRole("link", { name: "Liberar esta vaga" }).first().click();
   await healthy(resident);
   const start = await resident.getByLabel("Data inicial").inputValue();
   await resident.getByRole("button", { name: "8 horas", exact: true }).click();

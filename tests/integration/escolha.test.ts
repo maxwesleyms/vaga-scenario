@@ -4,7 +4,7 @@ import { access, db, hours, makeCondo, makeUser, resetDb } from "./helpers";
 import { apartments, memberships, notifications, spots, userRoles } from "@/db/schema";
 import * as admin from "@/server/admin";
 import { createRelease } from "@/server/releases";
-import { chooseSpot, choiceSpots, pendingChoices, reopenChoice } from "@/server/spot-choice";
+import { choiceSpots, chooseSpots, pendingChoices, reopenChoice } from "@/server/spot-choice";
 
 type C = Awaited<ReturnType<typeof makeCondo>>;
 let c: C, other: C;
@@ -34,35 +34,35 @@ describe("escolha da vaga pelo morador", () => {
   it("liga a vaga ao apartamento e ao morador, uma única vez", async () => {
     const m = await resident("201"), s = await spot("G-070");
     expect((await pendingChoices(db, m.a.user.id)).map((p) => p.number)).toEqual(["201"]);
-    await chooseSpot(db, m.a, { apartmentId: m.apt.id, spotId: s.id });
+    await chooseSpots(db, m.a, { apartmentId: m.apt.id, spotIds: [s.id] });
     expect(await spot("G-070")).toMatchObject({ apartmentId: m.apt.id, responsibleUserId: m.a.user.id });
     expect(await pendingChoices(db, m.a.user.id)).toEqual([]);
-    await expect(chooseSpot(db, m.a, { apartmentId: m.apt.id, spotId: (await spot("G-071")).id })).rejects.toThrow(/já foi definida/);
+    await expect(chooseSpots(db, m.a, { apartmentId: m.apt.id, spotIds: [(await spot("G-071")).id] })).rejects.toThrow(/já foi definida/);
     expect(await db.$count(notifications, and(eq(notifications.userId, c.manager.user.id), eq(notifications.type, "vaga")))).toBe(1);
   });
   it("vizinho do mesmo apartamento não escolhe de novo", async () => {
     const m = await resident("202"), mate = await access((await makeUser("morador", c.condo.id, m.apt.id)).id);
-    await chooseSpot(db, m.a, { apartmentId: m.apt.id, spotId: null });
+    await chooseSpots(db, m.a, { apartmentId: m.apt.id, spotIds: [] });
     expect(await pendingChoices(db, mate.user.id)).toEqual([]);
-    await expect(chooseSpot(db, mate, { apartmentId: m.apt.id, spotId: (await spot("G-071")).id })).rejects.toThrow(/já foi definida/);
+    await expect(chooseSpots(db, mate, { apartmentId: m.apt.id, spotIds: [(await spot("G-071")).id] })).rejects.toThrow(/já foi definida/);
   });
   it("recusa vaga ocupada, de visitante, PCD, inativa ou de outro condomínio, sem gastar a escolha", async () => {
     const m = await resident("203");
     await db.update(spots).set({ active: false }).where(eq(spots.id, (await spot("G-060")).id));
-    for (const id of ["G-025", "G-070", "V-01", "G-011", "G-060"]) await expect(chooseSpot(db, m.a, { apartmentId: m.apt.id, spotId: (await spot(id)).id }), id).rejects.toThrow(/disponível/);
-    await expect(chooseSpot(db, m.a, { apartmentId: m.apt.id, spotId: other.spot.id })).rejects.toThrow(/disponível/);
+    for (const id of ["G-025", "G-070", "V-01", "G-011", "G-060"]) await expect(chooseSpots(db, m.a, { apartmentId: m.apt.id, spotIds: [(await spot(id)).id] }), id).rejects.toThrow(/disponível/);
+    await expect(chooseSpots(db, m.a, { apartmentId: m.apt.id, spotIds: [other.spot.id] })).rejects.toThrow(/disponível/);
     expect(await pendingChoices(db, m.a.user.id)).toHaveLength(1);
   });
   it("recusa apartamento alheio e vínculo ainda não autorizado", async () => {
     const m = await resident("204"), s = (await spot("G-072")).id;
-    await expect(chooseSpot(db, c.neighbor, { apartmentId: m.apt.id, spotId: s })).rejects.toThrow(/não foi autorizado/);
+    await expect(chooseSpots(db, c.neighbor, { apartmentId: m.apt.id, spotIds: [s] })).rejects.toThrow(/não foi autorizado/);
     await db.update(memberships).set({ status: "pending" }).where(eq(memberships.userId, m.a.user.id));
     expect(await pendingChoices(db, m.a.user.id)).toEqual([]);
-    await expect(chooseSpot(db, m.a, { apartmentId: m.apt.id, spotId: s })).rejects.toThrow(/não foi autorizado/);
+    await expect(chooseSpots(db, m.a, { apartmentId: m.apt.id, spotIds: [s] })).rejects.toThrow(/não foi autorizado/);
   });
   it("em escolhas simultâneas da mesma vaga, só um apartamento fica com ela", async () => {
     const all = await Promise.all(["301", "302", "303", "304"].map(resident)), s = await spot("G-073");
-    const r = await Promise.allSettled(all.map((m) => chooseSpot(db, m.a, { apartmentId: m.apt.id, spotId: s.id })));
+    const r = await Promise.allSettled(all.map((m) => chooseSpots(db, m.a, { apartmentId: m.apt.id, spotIds: [s.id] })));
     expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
     expect(await db.$count(apartments, and(eq(apartments.condominiumId, c.condo.id), isNotNull(apartments.spotChosenAt)))).toBe(3);
   });
@@ -74,7 +74,7 @@ describe("escolha da vaga pelo morador", () => {
   });
   it("só a administração altera ou libera nova escolha", async () => {
     const m = await resident("401"), s = await spot("G-074");
-    await chooseSpot(db, m.a, { apartmentId: m.apt.id, spotId: s.id });
+    await chooseSpots(db, m.a, { apartmentId: m.apt.id, spotIds: [s.id] });
     await expect(reopenChoice(db, m.a, m.apt.id)).rejects.toThrow();
     await expect(reopenChoice(db, other.manager, m.apt.id)).rejects.toThrow();
     const r = await createRelease(db, m.a, { spotId: s.id, start: hours(1), end: hours(2), visibility: "link", notes: "" });
@@ -96,5 +96,41 @@ describe("escolha da vaga pelo morador", () => {
     expect((await spot("G-075")).responsibleUserId).toBe(u.id);
     expect(await pendingChoices(db, u.id)).toEqual([]);
     expect(await db.$count(userRoles, eq(userRoles.userId, u.id))).toBe(1);
+  });
+  it("com duas vagas por apartamento, exige as duas de uma vez", async () => {
+    await admin.saveCondominium(db, c.manager, c.condo.id, { name: c.condo.name, spotsPerApartment: 2 });
+    const m = await resident("601"), [x, y, z] = [await spot("G-080"), await spot("G-081"), await spot("G-082")];
+    const pick = (spotIds: string[]) => chooseSpots(db, m.a, { apartmentId: m.apt.id, spotIds });
+    expect((await pendingChoices(db, m.a.user.id))[0]).toMatchObject({ total: 2, linked: 0 });
+    for (const ids of [[x.id], [x.id, x.id], [x.id, y.id, z.id]]) await expect(pick(ids)).rejects.toThrow(/as 2 vagas/);
+    await expect(pick([x.id, (await spot("G-070")).id])).rejects.toThrow(/disponível/);
+    expect((await spot("G-080")).apartmentId).toBeNull();
+    await pick([x.id, y.id]);
+    expect(await db.$count(spots, and(eq(spots.apartmentId, m.apt.id), eq(spots.responsibleUserId, m.a.user.id)))).toBe(2);
+    expect(await pendingChoices(db, m.a.user.id)).toEqual([]);
+    await expect(pick([z.id])).rejects.toThrow(/já foi definida/);
+  });
+  it("a administração define a quantidade por apartamento, e aumentar chama o morador a completar", async () => {
+    const m = await resident("602"), set = (n: number | null, who = c.manager) => admin.setSpotCount(db, who, { condominiumId: c.condo.id, blockId: c.block.id, numbers: "602", spotCount: n });
+    await expect(set(3, m.a)).rejects.toThrow();
+    await expect(set(3, other.manager)).rejects.toThrow();
+    await set(0);
+    expect(await pendingChoices(db, m.a.user.id)).toEqual([]);
+    await set(1);
+    await chooseSpots(db, m.a, { apartmentId: m.apt.id, spotIds: [(await spot("G-082")).id] });
+    expect(await pendingChoices(db, m.a.user.id)).toEqual([]);
+    await set(3);
+    expect((await pendingChoices(db, m.a.user.id))[0]).toMatchObject({ total: 3, linked: 1 });
+    await expect(chooseSpots(db, m.a, { apartmentId: m.apt.id, spotIds: [] })).rejects.toThrow(/já tem vaga/);
+    await chooseSpots(db, m.a, { apartmentId: m.apt.id, spotIds: [(await spot("G-083")).id, (await spot("G-084")).id] });
+    expect(await db.$count(spots, eq(spots.apartmentId, m.apt.id))).toBe(3);
+    await set(null);
+    expect(await pendingChoices(db, m.a.user.id)).toEqual([]);
+  });
+  it("disputa cruzada de duas vagas não trava nem divide o par", async () => {
+    const [p, q] = await Promise.all(["701", "702"].map(resident)), ids = [(await spot("G-085")).id, (await spot("G-086")).id];
+    const r = await Promise.allSettled([chooseSpots(db, p!.a, { apartmentId: p!.apt.id, spotIds: ids }), chooseSpots(db, q!.a, { apartmentId: q!.apt.id, spotIds: [...ids].reverse() })]);
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+    expect((await spot("G-085")).apartmentId).toBe((await spot("G-086")).apartmentId);
   });
 });

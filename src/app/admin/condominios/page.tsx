@@ -10,7 +10,7 @@ import { requireAdmin } from "@/server/session";
 export const metadata = { title: "Condomínios" };
 export default async function Page() {
   const a = await requireAdmin("condominios.ver"), condos = await adminCondos(a, "condominios.ver");
-  const fields = (c?: (typeof condos)[number]) => <><Field label="Nome" name="name" defaultValue={c?.name} required /><Field label="Endereço" name="address" defaultValue={c?.address} /><Field label="Cidade e estado" name="city" defaultValue={c?.city} /></>;
+  const fields = (c?: (typeof condos)[number]) => <><Field label="Nome" name="name" defaultValue={c?.name} required /><Field label="Endereço" name="address" defaultValue={c?.address} /><Field label="Cidade e estado" name="city" defaultValue={c?.city} /><Field label="Vagas por apartamento" name="spotsPerApartment" type="number" inputMode="numeric" min={1} max={10} defaultValue={c?.spotsPerApartment ?? 1} required hint="No primeiro acesso, o morador precisa escolher todas. Exceções são definidas em Apartamentos." /></>;
   return (
     <><PageHead title="Condomínios" />
       {can(a, "condominios.criar") && <Panel title="Cadastrar condomínio" open={!condos.length}><ActionForm action={saveCondominiumAction} reset>{fields()}<Submit>Cadastrar</Submit></ActionForm></Panel>}

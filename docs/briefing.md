@@ -39,6 +39,7 @@ O PDF não está neste repositório. `src/lib/plan.ts` contém somente a posiç�
 
 ## Escolha da vaga no primeiro acesso
 
+- A administração define quantas vagas cada apartamento tem: um padrão ao criar o condomínio e exceções em Apartamentos (0 a 10). O morador escolhe todas antes de confirmar. Se o número aumentar depois, ele é chamado a escolher só as que faltam.
 - É única por apartamento e vale na hora. Depois dela, só a administração altera, em Vagas, onde também pode liberar uma nova escolha.
 - A administração é avisada de cada escolha e deve conferir: o sistema não tem como saber se o morador apontou a vaga certa.
 - Só aparecem como livres as vagas de morador, ativas e sem vínculo. Visitante e PCD ficam com a administração. O mapa nunca diz de quem é uma vaga.

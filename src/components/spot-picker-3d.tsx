@@ -47,7 +47,7 @@ function carPath(spot: Placed, others: Placed[], bounds: Rect, blocked: Rect[], 
 }
 
 /** O apartamento acende na torre, um feixe de luz vai dele até a vaga e o carro estaciona nela. */
-function Link({ spot, apartment, path, door, y, animate, unit, dark }: { spot: Placed; dark: boolean; apartment: THREE.Vector3; path: THREE.Curve<THREE.Vector3>; door: number; y: number; animate: boolean; unit: string }) {
+function Link({ spot, apartment, path, door, y, animate, unit, dark, lead }: { /** Mostra o apartamento (uma vez só, mesmo com várias vagas). */ lead: boolean; spot: Placed; dark: boolean; apartment: THREE.Vector3; path: THREE.Curve<THREE.Vector3>; door: number; y: number; animate: boolean; unit: string }) {
   const time = useRef(animate ? 0 : TIME.end);
   const car = useRef<THREE.Group>(null), lit = useRef<THREE.Group>(null), dot = useRef<THREE.Mesh>(null), sign = useRef<THREE.Group>(null), frame = useRef<THREE.Mesh>(null);
   const top = useMemo(() => new THREE.Vector3(spot.plan.x + spot.plan.w / 2, y + 2.1, spot.plan.y + spot.plan.h / 2), [spot, y]);
@@ -80,7 +80,7 @@ function Link({ spot, apartment, path, door, y, animate, unit, dark }: { spot: P
   return (
     <>
       <mesh ref={frame} rotation-x={-Math.PI / 2} position={[top.x, y + 0.04, top.z]}><planeGeometry args={[spot.plan.w, spot.plan.h]} /><meshBasicMaterial color={ACCENT} transparent depthWrite={false} /></mesh>
-      <group ref={lit} position={apartment}>
+      <group ref={lit} position={apartment} visible={lead}>
         <mesh rotation-y={door}><boxGeometry args={[4, 2, 0.5]} /><meshBasicMaterial color="#ffd98a" toneMapped={false} /></mesh>
         <sprite position={[0, 2.6, 0]} scale={[2 * home.ratio, 2, 1]} renderOrder={3}><spriteMaterial map={home.map} depthTest={false} toneMapped={false} /></sprite>
       </group>
@@ -154,32 +154,33 @@ function Rig({ points, dir, animate }: { points: THREE.Vector3[]; dir: THREE.Vec
   return <OrbitControls ref={controls} enablePan={false} enableZoom={false} enableDamping={false} minPolarAngle={0.1} maxPolarAngle={1.25} onStart={() => { tween.current = null; }} />;
 }
 
-export default function SpotPicker3D({ placed, bounds, sheet, garage, floor, selected, onSelect, unit, dark, animate }: {
+export default function SpotPicker3D({ placed, bounds, sheet, garage, floor, picks, anchor, active, onSelect, unit, dark, animate }: {
   placed: Placed[]; bounds: Bounds; /** Folha da planta deste andar. */ sheet: Sheet; /** O condomínio tem a planta do térreo. */ garage: boolean;
-  floor: number; selected: string | null; onSelect: (id: string) => void; unit: string; dark: boolean; animate: boolean;
+  floor: number; /** Todas as vagas escolhidas. */ picks: string[]; /** Posição da primeira escolhida: define onde o apartamento aparece. */ anchor: Rect | null; active: string | null; onSelect: (id: string) => void; unit: string; dark: boolean; animate: boolean;
 }) {
   const p = dark ? PAINT.dark : PAINT.light, y = Math.max(0, floor) * LEVEL;
   const deck = useFloor(placed, bounds, dark, sheet), ground = useFloor(NONE, PLAN_BOUNDS, dark, 0);
   const tower = useMemo<Rect>(() => (garage ? PLAN_TOWER : { x: bounds.x + bounds.w / 2 - 9, y: bounds.y - 16, w: 18, h: 12 }), [garage, bounds]);
-  const spot = placed.find((s) => s.id === selected);
 
-  const scene = useMemo(() => {
-    if (!spot) return null;
+  const scenes = useMemo(() => placed.filter((s) => picks.includes(s.id)).map((spot) => {
     const cx = spot.plan.x + spot.plan.w / 2, cz = spot.plan.y + spot.plan.h / 2;
     // O apartamento aparece na face da torre voltada para a vaga, em altura ilustrativa.
-    const ax = THREE.MathUtils.clamp(cx, tower.x + 2.4, tower.x + tower.w - 2.4), az = THREE.MathUtils.clamp(cz, tower.y + 2.4, tower.y + tower.h - 2.4);
-    const sideways = cx > tower.x + tower.w || cx < tower.x, north = cz < tower.y + tower.h / 2;
-    const apartment = sideways ? new THREE.Vector3(cx < tower.x ? tower.x : tower.x + tower.w, 10.5, az) : new THREE.Vector3(ax, 10.5, north ? tower.y : tower.y + tower.h);
-    const out = sideways ? new THREE.Vector3(cx < tower.x ? -1 : 1, 0, 0) : new THREE.Vector3(0, 0, north ? -1 : 1);
+    const facade = (x: number) => (x > tower.x + tower.w ? 1 : x < tower.x ? -1 : 0);
+    const home = anchor ?? spot.plan, hx = home.x + home.w / 2, hz = home.y + home.h / 2;
+    const ax = THREE.MathUtils.clamp(hx, tower.x + 2.4, tower.x + tower.w - 2.4), az = THREE.MathUtils.clamp(hz, tower.y + 2.4, tower.y + tower.h - 2.4);
+    const wall = facade(hx), face = facade(cx), north = cz < tower.y + tower.h / 2, homeNorth = hz < tower.y + tower.h / 2;
+    const apartment = wall ? new THREE.Vector3(wall < 0 ? tower.x : tower.x + tower.w, 10.5, az) : new THREE.Vector3(ax, 10.5, homeNorth ? tower.y : tower.y + tower.h);
+    const out = face ? new THREE.Vector3(face, 0, 0) : new THREE.Vector3(0, 0, north ? -1 : 1);
     // A câmera fica do lado de fora, atrás da vaga, um pouco de lado, olhando para a torre.
-    const dir = out.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), sideways ? -0.75 : 0.5).setY(0.85).normalize();
+    const dir = out.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), face ? -0.75 : 0.5).setY(0.85).normalize();
     const around = [-3.5, 3.5].flatMap((dx) => [-3.5, 3.5].map((dz) => new THREE.Vector3(cx + dx, y, cz + dz)));
-    return { apartment, dir, door: sideways ? Math.PI / 2 : 0, points: [...around, new THREE.Vector3(cx, y + 4.5, cz), apartment.clone().add(new THREE.Vector3(3, 4, 3)), apartment.clone().add(new THREE.Vector3(-3, 4, -3))], path: carPath(spot, placed, bounds, sheet ? [tower, ...PLAN_ROOMS] : [tower], y) };
-  }, [spot, placed, bounds, tower, sheet, y]);
+    return { spot, apartment, dir, door: wall ? Math.PI / 2 : 0, points: [...around, new THREE.Vector3(cx, y + 4.5, cz), apartment.clone().add(new THREE.Vector3(3, 4, 3)), apartment.clone().add(new THREE.Vector3(-3, 4, -3))], path: carPath(spot, placed, bounds, sheet ? [tower, ...PLAN_ROOMS] : [tower], y) };
+  }), [placed, picks, anchor, bounds, tower, sheet, y]);
+  const scene = scenes.find((s) => s.spot.id === active), home = scenes[0]?.apartment;
   const overview = useMemo(() => ({
     dir: new THREE.Vector3(0.2, 0.95, 0.5).normalize(),
-    points: [bounds.x, bounds.x + bounds.w].flatMap((x) => [bounds.y, bounds.y + bounds.h].map((z) => new THREE.Vector3(x, y, z))),
-  }), [bounds, y]);
+    points: [bounds.x, bounds.x + bounds.w].flatMap((x) => [bounds.y, bounds.y + bounds.h].map((z) => new THREE.Vector3(x, y, z))).concat(home ? [home.clone().setY(15)] : []),
+  }), [bounds, y, home]);
 
   const pick = (e: ThreeEvent<MouseEvent>) => {
     if (e.delta >= 6) return;
@@ -201,8 +202,8 @@ export default function SpotPicker3D({ placed, bounds, sheet, garage, floor, sel
       {garage && (floor === 0 || floor === 1) && <Ramp color={p.lane} />}
       {plane(bounds, deck, y, true)}
       {y > 0 && (sheet === 1 ? PLAN_DECK : [bounds]).map((d) => <mesh key={d.x} position={[d.x + d.w / 2, y - 0.2, d.y + d.h / 2]}><boxGeometry args={[d.w, 0.36, d.h]} /><meshStandardMaterial color={p.edge} /></mesh>)}
-      <Tower rect={tower} tall={Boolean(spot)} dark={dark} animate={animate} />
-      {spot && scene && <Link key={spot.id} dark={dark} spot={spot} unit={unit} y={y} animate={animate} {...scene} />}
+      <Tower rect={tower} tall={picks.length > 0} dark={dark} animate={animate} />
+      {scenes.map(({ spot, apartment, door, path }, i) => <Link key={spot.id} lead={i === 0} dark={dark} spot={spot} unit={unit} y={y} animate={animate} apartment={apartment} door={door} path={path} />)}
       <Rig points={(scene ?? overview).points} dir={(scene ?? overview).dir} animate={animate} />
     </Canvas>
   );

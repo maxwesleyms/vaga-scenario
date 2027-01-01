@@ -2,8 +2,8 @@
 
 | Conjunto | Quantidade | Ambiente |
 |---|---|---|
-| Unidade e integração (Vitest) | 57 | PostgreSQL 16 real |
-| Navegador (Playwright) | 24 | Build de produção, celular, tablet e computador |
+| Unidade e integração (Vitest) | 60 | PostgreSQL 16 real |
+| Navegador (Playwright) | 25 | Build de produção, celular, tablet e computador |
 
 Cobrem: primeiro acesso, cadastro e códigos, recuperação de senha, permissões, isolamento, conflitos e simultaneidade (20 confirmações, 1 reserva), link do visitante, calendário, avisos sem duplicidade, avaliações, retenção, exportação e anonimização, acessibilidade WCAG A/AA com axe, ausência de rolagem lateral, CSP e funcionamento sem WebGL.
 
