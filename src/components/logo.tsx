@@ -16,7 +16,7 @@ export function Logo({ size = 34 }: { size?: number }) {
   return (
     <span className="inline-flex items-center gap-2.5">
       <Mark size={size} />
-      <span className="font-display text-[1.2rem] leading-none font-light tracking-[.06em] whitespace-nowrap">Vaga <span className="font-medium">Scenario</span></span>
+      <span className="font-display text-[1.2rem] leading-none font-light tracking-[.06em] whitespace-nowrap">Vagas <span className="font-medium">OneVolt</span></span>
     </span>
   );
 }

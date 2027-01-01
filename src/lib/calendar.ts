@@ -3,7 +3,7 @@ export type CalendarEvent = {
   uid: string; start: Date; end: Date; updated: Date; spot: string; condominium: string; location: string; url: string; cancelled?: boolean;
 };
 
-export const EVENT_TITLE = "VAGA SCENARIO - Utilização de vaga";
+export const EVENT_TITLE = "VAGAS ONEVOLT - Utilização de vaga";
 const stamp = (d: Date) => d.toISOString().replace(/[-:]|\.\d{3}/g, "");
 const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/([,;])/g, "\\$1");
 
@@ -26,8 +26,9 @@ const description = (e: CalendarEvent) =>
 export function buildIcs(e: CalendarEvent) {
   // Instantes em UTC: inequívocos mesmo se as regras de fuso do Brasil mudarem.
   const lines = [
-    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ONEVOLT//Vaga Scenario//PT-BR", "CALSCALE:GREGORIAN",
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ONEVOLT//Vagas OneVolt//PT-BR", "CALSCALE:GREGORIAN",
     `METHOD:${e.cancelled ? "CANCEL" : "PUBLISH"}`, "X-WR-TIMEZONE:America/Sao_Paulo",
+    // Domínio antigo mantido de propósito: o UID identifica eventos já salvos; mudá-lo duplicaria o evento na agenda.
     "BEGIN:VEVENT", `UID:${e.uid}@vagascenario.onevolt.com.br`, `DTSTAMP:${stamp(e.updated)}`, `SEQUENCE:${e.cancelled ? 1 : 0}`,
     `DTSTART:${stamp(e.start)}`, `DTEND:${stamp(e.end)}`, `SUMMARY:${esc(EVENT_TITLE)}`, `DESCRIPTION:${esc(description(e))}`,
     `LOCATION:${esc(`${e.condominium} - Vaga ${e.spot}`)}`, `URL:${e.url}`, `STATUS:${e.cancelled ? "CANCELLED" : "CONFIRMED"}`, "TRANSP:TRANSPARENT",

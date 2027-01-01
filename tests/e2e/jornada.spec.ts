@@ -24,6 +24,14 @@ async function healthy(page: Page) {
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`), page.url()).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `rolagem lateral em ${page.url()}`).toBeLessThanOrEqual(0);
 }
+const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="600"><rect width="1800" height="600" fill="#123a5a"/><circle cx="300" cy="300" r="180" fill="#f2b233"/><rect x="600" y="230" width="1000" height="140" fill="#fff"/></svg>';
+/** O logo do condomínio ocupa o lugar do logo do sistema no topo e a imagem carrega. */
+async function showsCondoLogo(page: Page) {
+  const img = page.locator("header").getByRole("img", { name: "Scenario Campolim" });
+  await expect(img).toBeVisible();
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(100);
+  await expect(page.locator("header").getByText("OneVolt")).toHaveCount(0);
+}
 const next = (page: Page, name = "Próximo") => page.getByRole("button", { name, exact: true }).click();
 const skipTour = async (page: Page) => { await page.getByRole("button", { name: "Pular tutorial" }).click(); };
 
@@ -80,8 +88,14 @@ test("superadministrador faz o primeiro acesso sem senha padrão", async () => {
 test("cadastra condomínio, bloco, apartamentos, regras e vagas da planta", async () => {
   await root.goto("/admin/condominios");
   await root.getByLabel("Nome").fill("Scenario Campolim");
+  await root.locator('input[name="logo"]').setInputFiles({ name: "nota.png", mimeType: "image/png", buffer: Buffer.from("não é imagem") });
+  await expect(root.getByText(/Não foi possível abrir esta imagem/)).toBeVisible();
+  await root.locator('input[name="logo"]').setInputFiles({ name: "logo.svg", mimeType: "image/svg+xml", buffer: Buffer.from(LOGO) });
+  await expect(root.getByRole("button", { name: "Remover logo" })).toBeVisible();
+  await healthy(root);
   await root.getByRole("button", { name: "Cadastrar", exact: true }).click();
   await expect(root.getByText("Sem endereço")).toBeVisible();
+  await showsCondoLogo(root);
   await root.locator("summary", { hasText: "Sem endereço" }).click();
   await root.getByRole("button", { name: "Importar vagas da planta" }).click();
   await expect(root.getByText("104 vaga(s) importada(s) da planta.")).toBeVisible();
@@ -159,6 +173,7 @@ test("no primeiro acesso o morador autorizado escolhe a vaga, uma única vez", a
   await root.getByRole("button", { name: "Autorizar", exact: true }).first().click();
   await expect(root.getByText("Aguardando autorização")).toHaveCount(0);
   await resident.goto("/app");
+  await showsCondoLogo(resident);
   await expect(resident).toHaveURL(/\/app\/minha-vaga/);
   await healthy(resident);
   await resident.getByRole("button", { name: "Depois" }).click();
@@ -270,7 +285,7 @@ test("libera a vaga, recusa conflito e gera a mensagem do WhatsApp", async () =>
   await expect(resident.getByText("Vaga liberada. Agora envie o link")).toBeVisible();
   await healthy(resident);
   const text = new URL((await resident.getByRole("link", { name: "Compartilhar pelo WhatsApp" }).getAttribute("href"))!).searchParams.get("text")!;
-  for (const s of ["VAGA SCENARIO", "Vaga: G-025", "Condomínio: Scenario Campolim", start.split("-").reverse().join("/")]) expect(text).toContain(s);
+  for (const s of ["VAGAS ONEVOLT", "Vaga: G-025", "Condomínio: Scenario Campolim", start.split("-").reverse().join("/")]) expect(text).toContain(s);
   expect(text).not.toMatch(/Marina|exemplo\.com|101/);
   inviteUrl = /https?:\/\/\S+\/v\/\S+/.exec(text)![0];
   await release("G-025");
@@ -280,6 +295,7 @@ test("libera a vaga, recusa conflito e gera a mensagem do WhatsApp", async () =>
 
 test("visitante confirma sem criar conta e o link não aceita uma segunda pessoa", async ({ browser }) => {
   await visitor.goto(inviteUrl);
+  await showsCondoLogo(visitor);
   await expect(visitor.getByRole("heading", { name: "A vaga G-025 foi liberada para você" })).toBeVisible();
   await next(visitor, "Como funciona");
   await expect(visitor.getByRole("heading", { name: "Informações da vaga" })).toBeVisible();
@@ -346,6 +362,7 @@ test("após o término, a rotina encerra e os dois avaliam uma única vez", asyn
   expect((await visitor.request.get("/api/cron/tick")).status()).toBe(401);
   expect((await visitor.request.get("/api/cron/tick", { headers: { authorization: "Bearer cron-de-teste" } })).status()).toBe(200);
   await visitor.goto(reservationUrl);
+  await showsCondoLogo(visitor);
   await expect(visitor.getByRole("heading", { name: "Como foi sua experiência?" })).toBeVisible();
   await healthy(visitor);
   await visitor.getByRole("button", { name: "Avaliar depois" }).click();

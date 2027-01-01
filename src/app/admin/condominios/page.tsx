@@ -2,7 +2,9 @@ import Link from "next/link";
 import { importPlanAction, saveCondominiumAction } from "@/actions/admin";
 import { Panel } from "@/components/admin";
 import { ActionForm, Check, Field, Submit } from "@/components/form";
+import { LogoField } from "@/components/logo-field";
 import { Badge, Empty, PageHead } from "@/components/ui";
+import { brandOf } from "@/lib/brand";
 import { can } from "@/server/access";
 import { adminCondos } from "@/server/admin-queries";
 import { requireAdmin } from "@/server/session";
@@ -10,7 +12,7 @@ import { requireAdmin } from "@/server/session";
 export const metadata = { title: "Condomínios" };
 export default async function Page() {
   const a = await requireAdmin("condominios.ver"), condos = await adminCondos(a, "condominios.ver");
-  const fields = (c?: (typeof condos)[number]) => <><Field label="Nome" name="name" defaultValue={c?.name} required /><Field label="Endereço" name="address" defaultValue={c?.address} /><Field label="Cidade e estado" name="city" defaultValue={c?.city} /><Field label="Vagas por apartamento" name="spotsPerApartment" type="number" inputMode="numeric" min={1} max={10} defaultValue={c?.spotsPerApartment ?? 1} required hint="No primeiro acesso, o morador precisa escolher todas. Exceções são definidas em Apartamentos." /></>;
+  const fields = (c?: (typeof condos)[number]) => <><Field label="Nome" name="name" defaultValue={c?.name} required /><Field label="Endereço" name="address" defaultValue={c?.address} /><Field label="Cidade e estado" name="city" defaultValue={c?.city} /><Field label="Vagas por apartamento" name="spotsPerApartment" type="number" inputMode="numeric" min={1} max={10} defaultValue={c?.spotsPerApartment ?? 1} required hint="No primeiro acesso, o morador precisa escolher todas. Exceções são definidas em Apartamentos." /><LogoField current={c && brandOf(c)?.src} name={c?.name} /></>;
   return (
     <><PageHead title="Condomínios" />
       {can(a, "condominios.criar") && <Panel title="Cadastrar condomínio" open={!condos.length}><ActionForm action={saveCondominiumAction} reset>{fields()}<Submit>Cadastrar</Submit></ActionForm></Panel>}

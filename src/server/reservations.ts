@@ -1,6 +1,7 @@
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { Conn, Db, Tx } from "@/db";
 import { condominiums, consents, ratings, releases, reservations, spots } from "@/db/schema";
+import { brandOf } from "@/lib/brand";
 import { formatPeriod } from "@/lib/time";
 import { type Access, can, requireCan } from "./access";
 import { audit } from "./audit";
@@ -28,7 +29,7 @@ export async function getInvitation(db: Conn, token: string) {
   return {
     state, spot: spot.identifier, location: spot.location, condominium: condo.name, address: [condo.address, condo.city].filter(Boolean).join(", "),
     timezone: condo.timezone, startsAt: r.startsAt, endsAt: r.endsAt, notes: r.notes, rulesText: condo.rulesText, rulesVersion: condo.rulesVersion,
-    requirePlate: condo.requirePlate, requiresApproval: condo.requiresApproval, plan: spot.plan, floor: spot.floor,
+    requirePlate: condo.requirePlate, requiresApproval: condo.requiresApproval, plan: spot.plan, floor: spot.floor, brand: brandOf(condo),
   };
 }
 

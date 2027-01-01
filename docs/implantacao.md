@@ -17,11 +17,11 @@ Refaça o deploy de produção: as migrações rodam no build (`vercel-build`) e
 
 | Variável | Valor |
 |---|---|
-| `APP_URL` | `https://vagascenario.onevolt.com.br` |
+| `APP_URL` | `https://vagas.onevolt.com.br` |
 | `APP_SECRET` | `openssl rand -base64 48` |
 | `CRON_SECRET` | `openssl rand -hex 32` |
 | `SUPERADMIN_EMAIL` | `suporte@onevolt.com.br` |
-| `EMAIL_FROM` | `Vaga Scenario <no-reply@onevolt.com.br>` |
+| `EMAIL_FROM` | `Vagas OneVolt <no-reply@onevolt.com.br>` |
 | `EMAIL_TRANSPORT` | `smtp` ou `resend` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Do provedor de e-mail |
 | `RESEND_API_KEY` | Só com `resend` |
@@ -38,7 +38,9 @@ Sem e-mail configurado, cadastro, primeiro acesso e recuperação mostram um avi
 
 ## 4. Domínio
 
-Projeto → **Settings** → **Domains** → `vagascenario.onevolt.com.br`. No DNS de `onevolt.com.br`, crie o CNAME `vagascenario` apontando para `135044c401ab9963.vercel-dns-017.com.` (se a Vercel exibir outro destino, vale o dela). O HTTPS é emitido sozinho.
+Projeto → **Settings** → **Domains** → `vagas.onevolt.com.br`. No DNS de `onevolt.com.br`, crie o CNAME `vagas` apontando para `135044c401ab9963.vercel-dns-017.com.` (se a Vercel exibir outro destino, vale o dela). O HTTPS é emitido sozinho.
+
+Troca de domínio (`vagascenario` → `vagas`), nesta ordem: 1) criar o CNAME; 2) com o endereço novo abrindo, mudar `APP_URL` e publicar de novo; 3) redirecionar o domínio antigo para o novo, para os links já enviados continuarem valendo. Mudar `APP_URL` antes do DNS quebra os links de e-mail e WhatsApp.
 
 ## 5. Avisos a cada 15 minutos
 

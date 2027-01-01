@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import {
+import { customType,
   boolean, foreignKey, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, unique, uuid,
 } from "drizzle-orm/pg-core";
 
@@ -30,7 +30,17 @@ export const condominiums = pgTable("condominiums", {
   rulesVersion: integer("rules_version").notNull().default(1),
   retentionDays: integer("retention_days").notNull().default(90),
   spotsPerApartment: smallint("spots_per_apartment").notNull().default(1),
+  // Resumo da imagem em condominium_logos; vazio = usa o logo do sistema.
+  logoVersion: text("logo_version"),
   createdAt: createdAt(),
+});
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+/** Separado de condominiums para a imagem só ser lida quando for servida. */
+export const condominiumLogos = pgTable("condominium_logos", {
+  condominiumId: uuid("condominium_id").primaryKey().references(() => condominiums.id, { onDelete: "cascade" }),
+  mime: text("mime").notNull(),
+  data: bytea("data").notNull(),
 });
 
 export const blocks = pgTable("blocks", {

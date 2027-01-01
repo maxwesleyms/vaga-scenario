@@ -8,6 +8,7 @@ import * as admin from "@/server/admin";
 import { audit } from "@/server/audit";
 import { requireCan } from "@/server/access";
 import { background } from "@/server/background";
+import { readLogo } from "@/server/condo-logo";
 import { dispatchEmails } from "@/server/notifications";
 import { actionUser } from "@/server/session";
 import { setSetting } from "@/server/settings";
@@ -29,8 +30,9 @@ const target = z.string().regex(/^[0-9a-f-]{36}\|[0-9a-f-]{36}$/, "Selecione o b
 const spotCount = z.union([z.literal("").transform(() => null), int(0, 10)]);
 
 export async function saveCondominiumAction(_: ActionState, form: FormData): S {
-  return run(z.object({ id: v.optionalUuid, name: v.name, address: z.string().trim().max(200).default(""), city: z.string().trim().max(100).default(""), spotsPerApartment: int(1, 10), active: v.checkbox }), form, async ({ id, active, ...d }) => {
-    await admin.saveCondominium(db, await actionUser(), id, id ? { ...d, active } : d);
+  return run(z.object({ id: v.optionalUuid, name: v.name, address: z.string().trim().max(200).default(""), city: z.string().trim().max(100).default(""), spotsPerApartment: int(1, 10), active: v.checkbox, logoRemove: v.checkbox }), form, async ({ id, active, logoRemove, ...d }) => {
+    const a = await actionUser(), logo = (await readLogo(form.get("logo"))) ?? (logoRemove ? null : undefined);
+    await admin.saveCondominium(db, a, id, id ? { ...d, active } : d, logo);
     return done(id ? "Condomínio atualizado." : "Condomínio criado.");
   });
 }

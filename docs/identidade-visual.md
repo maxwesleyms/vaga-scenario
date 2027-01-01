@@ -4,6 +4,8 @@
 Arquivos: `public/marca/simbolo.svg`, `public/marca/simbolo-negativo.svg`; na interface, `src/components/logo.tsx`; ícone do navegador, `src/app/icon.svg`.
 Use com respiro de pelo menos metade da altura do símbolo; não distorça nem troque as cores.
 
+**Logo do condomínio.** Opcional, em `/admin/condominios`. Ocupa o lugar do logotipo no topo do painel, dos passo a passo, do convite, da reserva e da administração, sempre sobre fundo branco. Nas páginas sem condomínio definido (início, entrar) e para quem participa de mais de um, permanece o Vagas OneVolt.
+
 **Tipografia.** Saira Semi Condensed (300 a 500) em títulos e números, lembrando a numeração pintada no piso; Albert Sans em textos. Ambas servidas pelo próprio site.
 
 ## Cores

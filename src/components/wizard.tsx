@@ -2,8 +2,8 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import type { ActionState } from "@/server/action";
+import { BrandLogo } from "./brand";
 import { type Action, FormContext, Submit } from "./form";
-import { Logo } from "./logo";
 import { Preferences } from "./preferences";
 
 /** Moldura comum a todos os passo a passo: progresso no topo, uma pergunta por tela, botões fixos no rodapé. */
@@ -12,7 +12,7 @@ export function WizardFrame({ at, total, title, titleRef, exit, children, status
 }) {
   return (
     <div className={`mx-auto flex min-h-dvh flex-col px-4 sm:px-6 ${narrow ? "max-w-xl" : "max-w-3xl"}`}>
-      <header className="flex items-center justify-between gap-3 py-3"><Logo size={28} /><div className="flex items-center gap-1"><span className="hidden sm:block"><Preferences /></span>{exit}</div></header>
+      <header className="flex items-center justify-between gap-3 py-3"><BrandLogo size={28} /><div className="flex items-center gap-1"><span className="hidden sm:block"><Preferences /></span>{exit}</div></header>
       <div role="progressbar" aria-label="Progresso" aria-valuemin={1} aria-valuemax={total} aria-valuenow={at + 1} aria-valuetext={`Passo ${at + 1} de ${total}`} className="flex gap-1.5">
         {Array.from({ length: total }, (_, i) => <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${i <= at ? "bg-brand" : "bg-line"}`} />)}
       </div>

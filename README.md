@@ -1,4 +1,4 @@
-# Vaga Scenario
+# Vagas OneVolt
 
 Compartilhamento temporário de vagas entre moradores e visitantes de condomínios.
 O morador libera a vaga por um período, envia o link pelo WhatsApp e o visitante confirma sem criar conta.

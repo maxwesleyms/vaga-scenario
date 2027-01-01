@@ -2,11 +2,12 @@ import { Bell, LogOut, Settings2 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { logoutAction } from "@/actions/auth";
-import { Logo } from "@/components/logo";
+import { BrandLink, BrandProvider } from "@/components/brand";
 import { AppNav } from "@/components/nav";
 import { Preferences } from "@/components/preferences";
 import { db } from "@/db";
 import { canAnywhere } from "@/server/access";
+import { residentBrand } from "@/server/condo-logo";
 import { unreadCount } from "@/server/queries";
 import { maybeTick } from "@/server/scheduler";
 import { requireUser } from "@/server/session";
@@ -15,11 +16,11 @@ const icon = "relative grid size-11 place-items-center rounded-xl text-muted tra
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const a = await requireUser();
   await maybeTick(db);
-  const unread = await unreadCount(a.user.id);
+  const [unread, brand] = await Promise.all([unreadCount(a.user.id), residentBrand(a)]);
   return (
     <div className="mx-auto max-w-6xl px-4 pb-28 sm:px-6 md:pb-12">
       <header className="flex items-center justify-between gap-2 py-3">
-        <Link href="/app" aria-label="Vaga Scenario, painel"><Logo size={30} /></Link>
+        <BrandProvider brand={brand}><BrandLink href="/app" place="painel" size={30} /></BrandProvider>
         <div className="hidden md:block"><AppNav /></div>
         <div className="flex">
           <span className="hidden sm:block"><Preferences /></span>

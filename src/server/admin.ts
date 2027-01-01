@@ -9,6 +9,7 @@ import { floorLabel, PLAN_SPOTS, PLAN_UPPER_SPOTS } from "@/lib/plan";
 import { type Access, can, requireCan } from "./access";
 import { audit } from "./audit";
 import { issueInvite, requestMembership, revokeSessions } from "./auth";
+import { type LogoFile, storeLogo } from "./condo-logo";
 import { decrypt, hashPassword, randomToken } from "./crypto";
 import { DomainError, ForbiddenError, pgError } from "./errors";
 import { handOverSpots, holdsSpot, managesRelease } from "./household";
@@ -26,20 +27,22 @@ async function friendly<T>(duplicate: string, fn: () => Promise<T>): Promise<T> 
 
 /* ---------- Condomínios e estrutura ---------- */
 
-export type CondoInput = Omit<typeof condominiums.$inferInsert, "id" | "slug" | "createdAt" | "rulesVersion" | "timezone">;
+export type CondoInput = Omit<typeof condominiums.$inferInsert, "id" | "slug" | "createdAt" | "rulesVersion" | "timezone" | "logoVersion">;
 
-export async function saveCondominium(db: Db, a: Access, id: string | null, i: Partial<CondoInput> & { name: string }) {
+export async function saveCondominium(db: Db, a: Access, id: string | null, i: Partial<CondoInput> & { name: string }, /** undefined mantém, null remove. */ logo?: LogoFile | null) {
   if (id) requireCan(a, "condominios.editar", id); else requireCan(a, "condominios.criar");
   return friendly("Já existe um condomínio com este nome.", () => db.transaction(async (tx) => {
     if (!id) {
       const slug = i.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || randomToken().slice(0, 8);
       const [c] = await tx.insert(condominiums).values({ ...i, slug }).returning();
-      await audit(tx, { actorId: a.user.id, condominiumId: c!.id, action: "criar", resource: "condominio", resourceId: c!.id });
+      if (logo) await storeLogo(tx, c!.id, logo);
+      await audit(tx, { actorId: a.user.id, condominiumId: c!.id, action: "criar", resource: "condominio", resourceId: c!.id, ...(logo && { meta: { logo: "incluído" } }) });
       return c!;
     }
     const [c] = await tx.update(condominiums).set(i).where(eq(condominiums.id, id)).returning();
     if (!c) throw new DomainError("Condomínio não encontrado.");
-    await audit(tx, { actorId: a.user.id, condominiumId: id, action: "editar", resource: "condominio", resourceId: id });
+    if (logo !== undefined) await storeLogo(tx, id, logo);
+    await audit(tx, { actorId: a.user.id, condominiumId: id, action: "editar", resource: "condominio", resourceId: id, ...(logo !== undefined && { meta: { logo: logo ? "alterado" : "removido" } }) });
     return c;
   }));
 }

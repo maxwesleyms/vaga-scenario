@@ -33,11 +33,11 @@ export const myUnits = (userId: string) =>
 
 /** Somente nomes de condomínios e blocos ativos: necessário para o formulário de cadastro. */
 export async function signupOptions() {
-  const rows = await db.select({ id: condominiums.id, name: condominiums.name, blockId: blocks.id, block: blocks.name }).from(condominiums)
+  const rows = await db.select({ id: condominiums.id, name: condominiums.name, logoVersion: condominiums.logoVersion, blockId: blocks.id, block: blocks.name }).from(condominiums)
     .innerJoin(blocks, eq(blocks.condominiumId, condominiums.id)).where(eq(condominiums.active, true)).orderBy(condominiums.name, blocks.name);
-  const out = new Map<string, { id: string; name: string; blocks: { id: string; name: string }[] }>();
+  const out = new Map<string, { id: string; name: string; logoVersion: string | null; blocks: { id: string; name: string }[] }>();
   for (const r of rows) {
-    if (!out.has(r.id)) out.set(r.id, { id: r.id, name: r.name, blocks: [] });
+    if (!out.has(r.id)) out.set(r.id, { id: r.id, name: r.name, logoVersion: r.logoVersion, blocks: [] });
     out.get(r.id)!.blocks.push({ id: r.blockId, name: r.block });
   }
   return [...out.values()];

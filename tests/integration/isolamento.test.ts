@@ -1,9 +1,10 @@
 import { and, eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { access, db, guest, hours, makeCondo, makeUser, outbox, resetDb, roleId } from "./helpers";
-import { apartments, auditLogs, memberships, reservations, spots, userRoles, users } from "@/db/schema";
+import { apartments, auditLogs, condominiums, memberships, reservations, spots, userRoles, users } from "@/db/schema";
 import { can, scope } from "@/server/access";
 import * as admin from "@/server/admin";
+import { adminBrand, findLogo, readLogo, residentBrand } from "@/server/condo-logo";
 import { releaseToken } from "@/server/crypto";
 import { createRelease } from "@/server/releases";
 import { reserve } from "@/server/reservations";
@@ -30,6 +31,30 @@ describe("isolamento entre condomínios", () => {
     await expect(admin.decideMembership(db, a.manager, m.id, false)).rejects.toThrow(FORBIDDEN);
     await expect(admin.setUserStatus(db, a.manager, b.owner.user.id, false)).rejects.toThrow(/outro condomínio/);
     await expect(admin.removeStructure(db, a.manager, "bloco", b.block.id)).rejects.toThrow(FORBIDDEN);
+  });
+  it("logo do condomínio: só quem administra troca, e só imagem de verdade é aceita", async () => {
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    const file = (data: Buffer | string, name = "logo.png") => new File([typeof data === "string" ? data : new Uint8Array(data)], name, { type: "image/png" });
+    expect(await readLogo(null)).toBeUndefined();
+    await expect(readLogo(file("<svg onload=alert(1)>"))).rejects.toMatchObject({ fields: { logo: expect.stringMatching(/PNG, JPG ou WebP/) } });
+    await expect(readLogo(file(Buffer.concat([png, Buffer.alloc(300 * 1024)])))).rejects.toMatchObject({ fields: { logo: expect.stringMatching(/300 KB/) } });
+    const logo = (await readLogo(file(png, "foto.html")))!;
+    expect(logo.mime).toBe("image/png");
+    await expect(admin.saveCondominium(db, a.manager, b.condo.id, { name: "Beta" }, logo)).rejects.toThrow(FORBIDDEN);
+    await expect(admin.saveCondominium(db, a.owner, a.condo.id, { name: "Alfa" }, logo)).rejects.toThrow(FORBIDDEN);
+    const version = async () => (await db.select({ v: condominiums.logoVersion }).from(condominiums).where(eq(condominiums.id, a.condo.id)))[0]!.v;
+    await admin.saveCondominium(db, a.manager, a.condo.id, { name: "Alfa" }, logo);
+    const v = (await version())!;
+    expect((await findLogo(db, a.condo.id, v))!.data.equals(png)).toBe(true);
+    expect(await findLogo(db, b.condo.id, v)).toBeNull();
+    expect([await adminBrand(a.manager), await residentBrand(a.owner)]).toEqual(Array(2).fill({ name: "Alfa", src: `/logo/${a.condo.id}/${v}` }));
+    expect([await adminBrand(b.manager), await residentBrand(b.owner), await adminBrand(root)]).toEqual([null, null, null]);
+    await admin.saveCondominium(db, a.manager, a.condo.id, { name: "Alfa" });
+    expect(await version()).toBe(v);
+    await admin.saveCondominium(db, a.manager, a.condo.id, { name: "Alfa" }, null);
+    expect([await version(), await findLogo(db, a.condo.id, v)]).toEqual([null, null]);
+    const c = await admin.saveCondominium(db, root, null, { name: "Gama" }, logo);
+    expect(await findLogo(db, c.id, v)).not.toBeNull();
   });
   it("identificadores cruzados são recusados pelo próprio banco", async () => {
     await expect(admin.saveSpot(db, a.manager, spotInput(a, { blockId: b.block.id }))).rejects.toThrow();

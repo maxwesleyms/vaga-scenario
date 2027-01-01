@@ -14,6 +14,7 @@
 | CSRF | SameSite e verificação de origem das Server Actions |
 | Injeção | Consultas parametrizadas, entradas validadas com Zod |
 | Dados do visitante | Contato e placa cifrados com AES-256-GCM; cada consulta fica na auditoria |
+| Logo do condomínio | PNG, JPG ou WebP conferidos pelo conteúdo (SVG vira PNG no aparelho), até 300 KB, guardado no banco; troca exige permissão no condomínio e fica na auditoria |
 | Segredos | Só no servidor; `APP_SECRET` origina chaves separadas por finalidade |
 | Supabase | RLS ativo sem políticas: a API pública não lê as tabelas |
 

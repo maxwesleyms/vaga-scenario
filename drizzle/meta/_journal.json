@@ -36,6 +36,13 @@
       "when": 1798833039486,
       "tag": "0004_reiniciar_primeiro_acesso",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798834405759,
+      "tag": "0005_logo_do_condominio",
+      "breakpoints": true
     }
   ]
 }

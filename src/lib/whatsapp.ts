@@ -5,7 +5,7 @@ export type ShareInfo = { spot: string; condominium: string; location?: string; 
 /** Sem nome, telefone ou unidade do morador: apenas o necessário para usar a vaga. */
 export function shareMessage(i: ShareInfo) {
   return [
-    "*VAGA SCENARIO*", "", "Uma vaga foi disponibilizada para você!", "",
+    "*VAGAS ONEVOLT*", "", "Uma vaga foi disponibilizada para você!", "",
     `Vaga: ${i.spot}`, `Condomínio: ${i.condominium}`, ...(i.location ? [`Localização: ${i.location}`] : []), "",
     "Início:", formatDateTime(i.start, i.timeZone), "", "Término:", formatDateTime(i.end, i.timeZone), "",
     "Acesse o link para confirmar sua utilização.", "", i.url,
