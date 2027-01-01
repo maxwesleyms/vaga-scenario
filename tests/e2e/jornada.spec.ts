@@ -42,7 +42,9 @@ async function release(spot: string, community = false) {
   await expect(resident.getByText("Escolha uma vaga")).toBeVisible();
   await resident.locator("label", { hasText: `Vaga ${spot}` }).click();
   for (let i = 0; i < 3; i++) await next(resident);
-  if (community) await resident.getByLabel(/Mostrar também aos moradores/).check();
+  const all = resident.getByLabel(/Mostrar também aos moradores/);
+  await expect(all).toBeChecked();
+  if (!community) await all.uncheck();
   await next(resident);
   await next(resident, "Liberar vaga");
 }
@@ -278,6 +280,11 @@ test("libera a vaga, recusa conflito e gera a mensagem do WhatsApp", async () =>
   await healthy(resident);
   await next(resident);
   await healthy(resident);
+  await next(resident);
+  // Por padrão os moradores também veem; desmarcar restringe ao link.
+  await expect(resident.getByText("Quem tem o link e moradores")).toBeVisible();
+  await next(resident, "Voltar");
+  await resident.getByLabel(/Mostrar também aos moradores/).uncheck();
   await next(resident);
   await expect(resident.getByText("Somente quem tem o link")).toBeVisible();
   await healthy(resident);

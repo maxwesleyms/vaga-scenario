@@ -34,7 +34,7 @@ export function ReleaseWizard({ spots, initial, now, edit }: { spots: Spot[]; in
   const first = Math.ceil((now + 60_000) / (HOUR / 4)) * (HOUR / 4);
   const [start, setStart] = useState(() => local(edit?.start ?? first, spot.timezone));
   const [end, setEnd] = useState(() => local(edit?.end ?? first + 4 * HOUR, spot.timezone));
-  const [notes, setNotes] = useState(edit?.notes ?? ""), [community, setCommunity] = useState(edit?.community ?? false);
+  const [notes, setNotes] = useState(edit?.notes ?? ""), [community, setCommunity] = useState(edit?.community ?? true);
   const hours = (ms(end) - ms(start)) / HOUR;
   // Mudar o início preserva a duração escolhida.
   const moveStart = (w: Wall) => { if (hours > 0 && !Number.isNaN(ms(w))) setEnd(wall(ms(w) + hours * HOUR)); setStart(w); };
