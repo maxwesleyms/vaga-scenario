@@ -94,3 +94,7 @@
 /* Linha que liga o apartamento à vaga escolhida na planta 2D. */
 .draw-line { stroke-dasharray: 1; animation: draw-line .9s ease-out both; }
 @keyframes draw-line { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+/* Entrada de cada passo do primeiro uso. */
+.step-in { animation: step-in .35s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes step-in { from { transform: translateX(24px); } to { transform: none; } }

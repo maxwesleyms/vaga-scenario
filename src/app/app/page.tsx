@@ -27,7 +27,7 @@ export default async function Page({ searchParams }: PageProps<"/app">) {
   const ask = open.filter((o) => o.reservation?.status === "pending");
   return (
     <div data-tour="painel">
-      <PageHead title={`Olá, ${a.user.name.split(" ")[0]}`} action={<div className="flex flex-wrap gap-3">{canRelease && <Tutorial profile="morador" steps={RESIDENT_STEPS} done={done || choose} onFinish={finishTutorialAction} />}{canRelease && <Link href="/app/vagas/liberar" className="btn btn-primary" data-tour="liberar"><KeyRound size={18} aria-hidden />Liberar vaga</Link>}</div>} />
+      <PageHead title={`Olá, ${a.user.name.split(" ")[0]}`} action={<div className="flex flex-wrap gap-3">{canRelease && <Tutorial profile="morador" steps={RESIDENT_STEPS} done={done || choose || q.vaga === "ok"} onFinish={finishTutorialAction} />}{canRelease && <Link href="/app/vagas/liberar" className="btn btn-primary" data-tour="liberar"><KeyRound size={18} aria-hidden />Liberar vaga</Link>}</div>} />
       {q.negado && <Notice tone="bad">Você não tem permissão para abrir aquela página.</Notice>}
       {q.vaga === "ok" && !choose && <Notice>Pronto, sua escolha está ligada ao seu apartamento. Para mudar, fale com a administração.</Notice>}
       {choose && <Notice>Falta indicar a vaga do seu apartamento. <Link className="link" href="/app/minha-vaga">Escolher no mapa</Link></Notice>}
