@@ -5,7 +5,7 @@ import {
   rolePermissions, roles, sessions, spotClaims, spots, userRoles, users,
 } from "@/db/schema";
 import { GLOBAL_ONLY, isPermission, type Permission } from "@/lib/permissions";
-import { floorLabel, PLAN_SPOTS } from "@/lib/plan";
+import { floorLabel, PLAN_SPOTS, PLAN_UPPER_SPOTS } from "@/lib/plan";
 import { type Access, can, requireCan } from "./access";
 import { audit } from "./audit";
 import { issueInvite, requestMembership, revokeSessions } from "./auth";
@@ -167,9 +167,14 @@ export async function addSpots(db: Db, a: Access, i: { condominiumId: string; nu
   return rows.length;
 }
 
+/** Cria as vagas das duas folhas. As já cadastradas só recebem andar e posição, e apenas se ainda não tinham posição. */
 export async function importPlan(db: Db, a: Access, condominiumId: string) {
   requireCan(a, "vagas.editar", condominiumId);
-  const rows = await db.insert(spots).values(PLAN_SPOTS.map((s) => ({ ...s, condominiumId }))).onConflictDoNothing().returning({ id: spots.id });
+  const values = [...PLAN_SPOTS.map((s) => ({ ...s, floor: 0, condominiumId })), ...PLAN_UPPER_SPOTS.map((s) => ({ ...s, floor: 1, condominiumId }))];
+  const rows = await db.insert(spots).values(values).onConflictDoUpdate({
+    target: [spots.condominiumId, spots.identifier], setWhere: isNull(spots.plan),
+    set: { plan: sql`excluded.plan`, floor: sql`excluded.floor`, location: sql`excluded.location`, size: sql`excluded.size` },
+  }).returning({ id: spots.id });
   await audit(db, { actorId: a.user.id, condominiumId, action: "importar_planta", resource: "vaga", meta: { quantidade: rows.length } });
   return rows.length;
 }

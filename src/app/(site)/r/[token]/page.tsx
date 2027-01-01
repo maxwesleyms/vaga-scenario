@@ -39,7 +39,7 @@ export default async function Page({ params, searchParams }: PageProps<"/r/[toke
           <Rows items={[["Situação", <ReservationBadge key="s" status={status} />], ["Condomínio", condo.name], ...(spot.location ? [["Localização", spot.location] as [string, string]] : []),
             ["Início", formatDateTime(r.startsAt, tz)], ["Término", formatDateTime(r.endsAt, tz)], ["Reservada por", r.guestName], ["Comprovante", r.id.slice(0, 8).toUpperCase()]]} />
           {release.notes && alive && <p className="mt-3 whitespace-pre-line text-muted">{release.notes}</p>}
-          {spot.plan && alive && <SpotLocation plan={spot.plan} identifier={spot.identifier} />}
+          {spot.plan && alive && <SpotLocation plan={spot.plan} identifier={spot.identifier} floor={spot.floor} />}
           <div className="mt-5 flex flex-wrap gap-3">
             <CopyButton text={`${appUrl()}/r/${token}`} label="Copiar link da reserva" />
             {alive && <ActionForm action={cancelReservationAction} hidden={{ id: r.id, token }} confirm="Cancelar esta reserva? A vaga volta a ficar disponível." className=""><Submit className="btn btn-danger">Cancelar reserva</Submit></ActionForm>}

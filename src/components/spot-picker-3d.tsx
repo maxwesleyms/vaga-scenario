@@ -4,11 +4,11 @@ import { OrbitControls } from "@react-three/drei";
 import { Canvas, type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { PLAN_BOUNDS, PLAN_PILLARS, PLAN_TOWER } from "@/lib/plan";
+import { PLAN_BOUNDS, PLAN_DECK, PLAN_PARALLEL, PLAN_PILLARS, PLAN_ROOMS, PLAN_TOWER, type Sheet } from "@/lib/plan";
 import type { Bounds, Placed } from "./floor-plan";
-import { carGeometry, PAINT, useFloor } from "./garage-3d";
+import { carGeometry, PAINT, Ramp, useFloor } from "./garage-3d";
 
-const ACCENT = "#38b9c6", LEVEL = 3.2, TOWER_H = 15, NONE: Placed[] = [];
+const ACCENT = "#38b9c6", LEVEL = 3.23, TOWER_H = 15, NONE: Placed[] = [];
 type Rect = { x: number; y: number; w: number; h: number };
 const ease = (v: number) => { const t = Math.min(1, Math.max(0, v)); return t * t * (3 - 2 * t); };
 
@@ -32,10 +32,12 @@ function useLabel(text: string, background: string, color: string) {
 }
 
 /** Trajeto do carro: vem pelo corredor livre diante da vaga, faz a curva e estaciona de frente. */
-function carPath(spot: Placed, others: Placed[], bounds: Rect, tower: Rect, y: number) {
+function carPath(spot: Placed, others: Placed[], bounds: Rect, blocked: Rect[], y: number) {
   const { x, y: z, w, h } = spot.plan, vertical = h >= w, cx = x + w / 2, cz = z + h / 2;
   const inside = (r: Rect, px: number, pz: number) => px > r.x && px < r.x + r.w && pz > r.y && pz < r.y + r.h;
-  const free = (px: number, pz: number) => inside(bounds, px, pz) && !inside(tower, px, pz) && !others.some((o) => o.id !== spot.id && inside(o.plan, px, pz));
+  const free = (px: number, pz: number) => inside(bounds, px, pz) && !blocked.some((r) => inside(r, px, pz)) && !others.some((o) => o.id !== spot.id && inside(o.plan, px, pz));
+  // Baliza: entra pela lateral, a partir do corredor à direita.
+  if (PLAN_PARALLEL.includes(spot.identifier)) return new THREE.CatmullRomCurve3([[3.6, 12], [3.6, 7], [2.6, 4], [0.6, 1.6], [0, 0]].map(([dx, dz]) => new THREE.Vector3(cx + dx!, y, cz + dz!)), false, "centripetal");
   const half = Math.max(w, h) / 2, at = (side: number, d: number): [number, number] => (vertical ? [cx, cz + side * (half + d)] : [cx + side * (half + d), cz]);
   const side = free(...at(1, 2.8)) || !free(...at(-1, 2.8)) ? 1 : -1;
   const [ax, az] = at(side, 2.8), toward = (vertical ? cx < bounds.x + bounds.w / 2 : cz < bounds.y + bounds.h / 2) ? 1 : -1;
@@ -152,12 +154,12 @@ function Rig({ points, dir, animate }: { points: THREE.Vector3[]; dir: THREE.Vec
   return <OrbitControls ref={controls} enablePan={false} enableZoom={false} enableDamping={false} minPolarAngle={0.1} maxPolarAngle={1.25} onStart={() => { tween.current = null; }} />;
 }
 
-export default function SpotPicker3D({ placed, bounds, hasPlan, garage, floor, selected, onSelect, unit, dark, animate }: {
-  placed: Placed[]; bounds: Bounds; /** Este andar tem planta. */ hasPlan: boolean; /** O condomínio tem a planta do térreo. */ garage: boolean;
+export default function SpotPicker3D({ placed, bounds, sheet, garage, floor, selected, onSelect, unit, dark, animate }: {
+  placed: Placed[]; bounds: Bounds; /** Folha da planta deste andar. */ sheet: Sheet; /** O condomínio tem a planta do térreo. */ garage: boolean;
   floor: number; selected: string | null; onSelect: (id: string) => void; unit: string; dark: boolean; animate: boolean;
 }) {
   const p = dark ? PAINT.dark : PAINT.light, y = Math.max(0, floor) * LEVEL;
-  const deck = useFloor(placed, bounds, dark, hasPlan), ground = useFloor(NONE, PLAN_BOUNDS, dark, true);
+  const deck = useFloor(placed, bounds, dark, sheet), ground = useFloor(NONE, PLAN_BOUNDS, dark, 0);
   const tower = useMemo<Rect>(() => (garage ? PLAN_TOWER : { x: bounds.x + bounds.w / 2 - 9, y: bounds.y - 16, w: 18, h: 12 }), [garage, bounds]);
   const spot = placed.find((s) => s.id === selected);
 
@@ -172,8 +174,8 @@ export default function SpotPicker3D({ placed, bounds, hasPlan, garage, floor, s
     // A câmera fica do lado de fora, atrás da vaga, um pouco de lado, olhando para a torre.
     const dir = out.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), sideways ? -0.75 : 0.5).setY(0.85).normalize();
     const around = [-3.5, 3.5].flatMap((dx) => [-3.5, 3.5].map((dz) => new THREE.Vector3(cx + dx, y, cz + dz)));
-    return { apartment, dir, door: sideways ? Math.PI / 2 : 0, points: [...around, new THREE.Vector3(cx, y + 4.5, cz), apartment.clone().add(new THREE.Vector3(3, 4, 3)), apartment.clone().add(new THREE.Vector3(-3, 4, -3))], path: carPath(spot, placed, bounds, tower, y) };
-  }, [spot, placed, bounds, tower, y]);
+    return { apartment, dir, door: sideways ? Math.PI / 2 : 0, points: [...around, new THREE.Vector3(cx, y + 4.5, cz), apartment.clone().add(new THREE.Vector3(3, 4, 3)), apartment.clone().add(new THREE.Vector3(-3, 4, -3))], path: carPath(spot, placed, bounds, sheet ? [tower, ...PLAN_ROOMS] : [tower], y) };
+  }, [spot, placed, bounds, tower, sheet, y]);
   const overview = useMemo(() => ({
     dir: new THREE.Vector3(0.2, 0.95, 0.5).normalize(),
     points: [bounds.x, bounds.x + bounds.w].flatMap((x) => [bounds.y, bounds.y + bounds.h].map((z) => new THREE.Vector3(x, y, z))),
@@ -189,15 +191,16 @@ export default function SpotPicker3D({ placed, bounds, hasPlan, garage, floor, s
   };
   const plane = (b: Rect, map: THREE.Texture, height: number, main: boolean) => (
     <mesh rotation-x={-Math.PI / 2} position={[b.x + b.w / 2, height, b.y + b.h / 2]} onClick={main ? pick : undefined}>
-      <planeGeometry args={[b.w, b.h]} /><meshBasicMaterial map={map} toneMapped={false} transparent={!main} opacity={main ? 1 : 0.45} />
+      <planeGeometry args={[b.w, b.h]} /><meshBasicMaterial map={map} toneMapped={false} transparent opacity={main ? 1 : 0.45} />
     </mesh>
   );
   return (
     <Canvas frameloop="demand" dpr={[1, 1.75]} camera={{ fov: 38, near: 1, far: 500 }} gl={{ antialias: true, alpha: true, powerPreference: "low-power" }} aria-hidden>
       <ambientLight intensity={dark ? 1.1 : 1.7} /><directionalLight position={[30, 50, 20]} intensity={dark ? 1.6 : 2} />
       {garage && floor > 0 && <>{plane(PLAN_BOUNDS, ground, 0, false)}<Columns height={y} color={p.edge} /></>}
+      {garage && (floor === 0 || floor === 1) && <Ramp color={p.lane} />}
       {plane(bounds, deck, y, true)}
-      {y > 0 && <mesh position={[bounds.x + bounds.w / 2, y - 0.2, bounds.y + bounds.h / 2]}><boxGeometry args={[bounds.w, 0.36, bounds.h]} /><meshStandardMaterial color={p.edge} /></mesh>}
+      {y > 0 && (sheet === 1 ? PLAN_DECK : [bounds]).map((d) => <mesh key={d.x} position={[d.x + d.w / 2, y - 0.2, d.y + d.h / 2]}><boxGeometry args={[d.w, 0.36, d.h]} /><meshStandardMaterial color={p.edge} /></mesh>)}
       <Tower rect={tower} tall={Boolean(spot)} dark={dark} animate={animate} />
       {spot && scene && <Link key={spot.id} dark={dark} spot={spot} unit={unit} y={y} animate={animate} {...scene} />}
       <Rig points={(scene ?? overview).points} dir={(scene ?? overview).dir} animate={animate} />

@@ -3,7 +3,7 @@ import { Building2, CarFront, ArrowRight } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useId, useMemo, useRef, useState } from "react";
 import { chooseSpotAction } from "@/actions/app";
-import { floorLabel, floorsOf, layoutSpots } from "@/lib/plan";
+import { floorLabel, floorsOf, layoutSpots, sheetOf } from "@/lib/plan";
 import type { SpotPlan } from "@/db/schema";
 import { boundsOf, FILL, FloorPlan, FloorTabs, Guard, SchematicNote, useView, ViewToggle } from "./floor-plan";
 import { ActionForm, Check, Submit } from "./form";
@@ -21,10 +21,10 @@ export function SpotPicker({ apartmentId, block, number, spots }: { apartmentId:
   const dark = useDark(), reduced = useReduced(), view = useView(), id = useId();
   const confirm = useRef<HTMLDivElement>(null);
   const garage = spots.some((s) => s.plan);
-  const { placed, hasPlan, bounds } = useMemo(() => {
-    const list = spots.filter((s) => s.floor === floor).map((s) => ({ ...s, status: s.free ? "available" as const : "inactive" as const })), hasPlan = list.some((s) => s.plan);
-    const placed = layoutSpots(list, garage && !hasPlan);
-    return { placed, hasPlan, bounds: boundsOf(placed, hasPlan) };
+  const { placed, sheet, bounds } = useMemo(() => {
+    const list = spots.filter((s) => s.floor === floor).map((s) => ({ ...s, status: s.free ? "available" as const : "inactive" as const })), sheet = sheetOf(list, floor);
+    const placed = layoutSpots(list, garage && sheet === null);
+    return { placed, sheet, bounds: boundsOf(placed, sheet) };
   }, [spots, floor, garage]);
   const cur = spots.find((s) => s.id === selected), unit = `Apto ${number}`;
   const select = (spotId: string) => {
@@ -34,19 +34,19 @@ export function SpotPicker({ apartmentId, block, number, spots }: { apartmentId:
     if (!s.free) return;
     setFloor(s.floor); setSelected(s.id);
   };
-  const plan = <FloorPlan placed={placed} bounds={bounds} hasPlan={hasPlan} selected={selected} onSelect={select} link={unit} />;
+  const plan = <FloorPlan placed={placed} bounds={bounds} sheet={sheet} selected={selected} onSelect={select} link={unit} />;
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
       <section className="card" aria-label="Mapa para escolher a vaga">
         <FloorTabs floors={floors} value={floor} onChange={(f) => { setFloor(f); setSelected(null); setNote(""); }} />
         <div className={`relative h-[52dvh] min-h-[340px] lg:h-[62dvh] ${view === "2d" ? "pt-14" : ""}`}>
-          {view === "3d" ? <Guard fallback={plan}><Scene placed={placed} bounds={bounds} hasPlan={hasPlan} garage={garage} floor={floor} selected={selected} onSelect={select} unit={unit} dark={dark} animate={!reduced} /></Guard> : plan}
+          {view === "3d" ? <Guard fallback={plan}><Scene placed={placed} bounds={bounds} sheet={sheet} garage={garage} floor={floor} selected={selected} onSelect={select} unit={unit} dark={dark} animate={!reduced} /></Guard> : plan}
           <ViewToggle view={view} />
           {cur && view === "3d" && <button type="button" onClick={() => setSelected(null)} className="btn btn-quiet btn-sm absolute bottom-2 left-2">Ver andar inteiro</button>}
           {cur && <button type="button" onClick={() => confirm.current?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" })} className="btn btn-primary btn-sm absolute right-2 bottom-2 lg:hidden">Continuar</button>}
         </div>
-        {garage && !hasPlan && <SchematicNote />}
+        {garage && sheet === null && <SchematicNote />}
         <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
           {([["available", "Livre para escolha"], ["inactive", "Já vinculada ou de uso comum"]] as const).map(([k, l]) => <li key={k} className="inline-flex items-center gap-2"><span aria-hidden className="size-3.5 rounded-sm" style={{ background: FILL[k] }} />{l}</li>)}
         </ul>

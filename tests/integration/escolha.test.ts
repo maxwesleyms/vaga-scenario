@@ -22,11 +22,12 @@ beforeAll(async () => {
 });
 
 describe("escolha da vaga pelo morador", () => {
-  it("cadastra em lote as vagas do segundo andar, sem duplicar", async () => {
-    const i = { condominiumId: c.condo.id, numbers: "64-75", prefix: "G-", floor: 2 };
+  it("cadastra em lote as vagas de um andar sem planta, sem duplicar", async () => {
+    const i = { condominiumId: c.condo.id, numbers: "100-111", prefix: "G-", floor: 2 };
     expect(await admin.addSpots(db, c.manager, i)).toBe(12);
     expect(await admin.addSpots(db, c.manager, i)).toBe(0);
-    expect(await spot("G-064")).toMatchObject({ floor: 2, location: "2º andar", plan: null });
+    expect(await spot("G-100")).toMatchObject({ floor: 2, location: "3º piso", plan: null });
+    expect(await spot("G-064")).toMatchObject({ floor: 1, size: "M", location: "2º piso, acesso pela rampa" });
     await expect(admin.addSpots(db, other.manager, i)).rejects.toThrow();
     await expect(admin.addSpots(db, c.owner, i)).rejects.toThrow();
   });

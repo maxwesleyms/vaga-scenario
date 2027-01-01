@@ -30,7 +30,7 @@ export default async function Page({ params }: PageProps<"/v/[token]">) {
           <div className="mt-2 grid grid-cols-2 gap-4 border-t border-line pt-4" data-tour="horarios">
             {([["Início", i.startsAt], ["Término", i.endsAt]] as const).map(([l, d]) => <p key={l}><span className="text-sm text-muted">{l}</span><br /><span className="font-display text-3xl font-light tabular-nums">{formatTime(d, i.timezone)}</span><br />{formatDate(d, i.timezone)}</p>)}
           </div>
-          {i.plan && <SpotLocation plan={i.plan} identifier={i.spot} />}
+          {i.plan && <SpotLocation plan={i.plan} identifier={i.spot} floor={i.floor} />}
           {i.notes && <><h2 className="mt-5">Orientações do morador</h2><p className="mt-1 whitespace-pre-line text-muted">{i.notes}</p></>}
         </section>
         <section className="card" data-tour="confirmar">

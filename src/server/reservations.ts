@@ -23,7 +23,7 @@ export async function getInvitation(db: Conn, token: string) {
   return {
     state, ownerId: r.createdBy, spot: spot.identifier, location: spot.location, condominium: condo.name, address: [condo.address, condo.city].filter(Boolean).join(", "),
     timezone: condo.timezone, startsAt: r.startsAt, endsAt: r.endsAt, notes: r.notes, rulesText: condo.rulesText, rulesVersion: condo.rulesVersion,
-    requirePlate: condo.requirePlate, requiresApproval: condo.requiresApproval, plan: spot.plan,
+    requirePlate: condo.requirePlate, requiresApproval: condo.requiresApproval, plan: spot.plan, floor: spot.floor,
   };
 }
 

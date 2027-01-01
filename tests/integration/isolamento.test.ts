@@ -79,9 +79,12 @@ describe("papéis e escalada de privilégios", () => {
 });
 
 describe("gestão e LGPD", () => {
-  it("importa as 68 vagas da planta sem duplicar", async () => {
-    // G-025 já existe neste condomínio.
-    expect(await admin.importPlan(db, b.manager, b.condo.id)).toBe(67);
+  it("importa as 104 vagas das duas folhas sem duplicar", async () => {
+    // G-025 já existe neste condomínio, sem posição: ganha a posição e mantém o responsável.
+    expect(await admin.importPlan(db, b.manager, b.condo.id)).toBe(104);
+    const [old] = await db.select().from(spots).where(eq(spots.id, b.spot.id));
+    expect(old).toMatchObject({ responsibleUserId: b.owner.user.id, floor: 0 });
+    expect(old!.plan).not.toBeNull();
     expect(await admin.importPlan(db, b.manager, b.condo.id)).toBe(0);
   });
   it("vincula vaga após pedido do morador", async () => {

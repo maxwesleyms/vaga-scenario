@@ -160,7 +160,7 @@ export const spots = pgTable("spots", {
   blockId: uuid("block_id"),
   identifier: text("identifier").notNull(),
   location: text("location").notNull().default(""),
-  // 0 = térreo; 1, 2… = andares acima; negativos = subsolos.
+  // 0 = térreo; 1 = piso logo acima ("2º piso"); negativos = subsolos.
   floor: smallint("floor").notNull().default(0),
   apartmentId: uuid("apartment_id"),
   size: text("size", { enum: ["P", "M", "G"] }),

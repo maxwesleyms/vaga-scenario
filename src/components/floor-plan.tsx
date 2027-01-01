@@ -1,7 +1,7 @@
 "use client";
 import { Box, Map as MapIcon } from "lucide-react";
 import { Component, type ReactNode, useSyncExternalStore } from "react";
-import { floorLabel, type MapSpot, PLAN_BOUNDS, PLAN_TOWER } from "@/lib/plan";
+import { floorLabel, type MapSpot, PLAN_BOUNDS, PLAN_DECK, PLAN_RAMP, PLAN_ROOMS, PLAN_TOWER, PLAN_UPPER_BOUNDS, type Sheet } from "@/lib/plan";
 import type { SpotStatus } from "@/lib/status";
 
 export type Placed = MapSpot & { plan: NonNullable<MapSpot["plan"]> };
@@ -52,23 +52,28 @@ export class Guard extends Component<{ children: ReactNode; fallback: ReactNode 
   render() { return this.state.failed ? this.props.fallback : this.props.children; }
 }
 
-export function boundsOf(placed: Placed[], withPlan: boolean): Bounds {
+export function boundsOf(placed: Placed[], sheet: Sheet): Bounds {
   const xs = placed.flatMap((s) => [s.plan.x, s.plan.x + s.plan.w]), ys = placed.flatMap((s) => [s.plan.y, s.plan.y + s.plan.h]);
-  if (withPlan) { xs.push(PLAN_BOUNDS.x, PLAN_BOUNDS.x + PLAN_BOUNDS.w); ys.push(PLAN_BOUNDS.y, PLAN_BOUNDS.y + PLAN_BOUNDS.h); }
+  if (sheet !== null) { const p = sheet ? PLAN_UPPER_BOUNDS : PLAN_BOUNDS; xs.push(p.x, p.x + p.w); ys.push(p.y, p.y + p.h); }
   const x = Math.min(...xs) - 1, y = Math.min(...ys) - 1;
   return { x, y, w: Math.max(...xs) + 1 - x, h: Math.max(...ys) + 1 - y };
 }
 
 /** Planta 2D de um andar. `link`: texto do apartamento, ligado por uma linha à vaga selecionada. */
-export function FloorPlan({ placed, bounds: b, hasPlan, selected, onSelect, link }: {
-  placed: Placed[]; bounds: Bounds; hasPlan: boolean; selected: string | null; onSelect: (id: string) => void; link?: string;
+export function FloorPlan({ placed, bounds: b, sheet, selected, onSelect, link }: {
+  placed: Placed[]; bounds: Bounds; sheet: Sheet; selected: string | null; onSelect: (id: string) => void; link?: string;
 }) {
   const cur = link ? placed.find((s) => s.id === selected) : undefined;
-  const from = hasPlan ? { x: PLAN_TOWER.x + PLAN_TOWER.w / 2, y: PLAN_TOWER.y + PLAN_TOWER.h / 2 + 2 } : { x: b.x + b.w / 2, y: b.y - 2.6 };
+  const hasPlan = sheet !== null, tx = (Math.max(PLAN_TOWER.x, b.x) + PLAN_TOWER.x + PLAN_TOWER.w) / 2;
+  const from = hasPlan ? { x: tx, y: PLAN_TOWER.y + PLAN_TOWER.h / 2 + 2 } : { x: b.x + b.w / 2, y: b.y - 2.6 };
   const top = link && !hasPlan ? 5 : 0;
   return (
     <svg viewBox={`${b.x} ${b.y - top} ${b.w} ${b.h + top}`} className="size-full" aria-hidden>
-      {hasPlan && <g><rect x={PLAN_TOWER.x} y={PLAN_TOWER.y} width={PLAN_TOWER.w} height={PLAN_TOWER.h} fill="var(--sunken)" stroke="var(--line)" strokeWidth=".15" /><text x={PLAN_TOWER.x + PLAN_TOWER.w / 2} y={PLAN_TOWER.y + PLAN_TOWER.h / 2 - 1.5} textAnchor="middle" fontSize="1.6" fill="var(--muted)">Torre</text></g>}
+      {sheet === 1 && <g>{PLAN_DECK.map((d) => <rect key={d.x} x={d.x} y={d.y} width={d.w} height={d.h} fill="var(--sunken)" />)}
+        {PLAN_ROOMS.map((r) => <g key={r.name}><rect x={r.x} y={r.y} width={r.w} height={r.h} fill="var(--surface)" stroke="var(--line)" strokeWidth=".15" /><text x={r.x + r.w / 2} y={r.y + r.h / 2 + 0.4} textAnchor="middle" fontSize="1.3" fill="var(--muted)">{r.name}</text></g>)}
+        <text x={18.8} y={42.8} textAnchor="middle" fontSize="1.3" fill="var(--muted)">Rampa</text></g>}
+      {sheet === 0 && <g><rect x={PLAN_RAMP.x} y={PLAN_RAMP.y} width={PLAN_RAMP.w} height={PLAN_RAMP.h} fill="var(--sunken)" stroke="var(--line)" strokeWidth=".15" /><text x={PLAN_RAMP.x + PLAN_RAMP.w / 2} y={PLAN_RAMP.y + 2.7} textAnchor="middle" fontSize="1.3" fill="var(--muted)">Rampa para o 2º piso</text></g>}
+      {hasPlan && <g><rect x={PLAN_TOWER.x} y={PLAN_TOWER.y} width={PLAN_TOWER.w} height={PLAN_TOWER.h} fill="var(--sunken)" stroke="var(--line)" strokeWidth=".15" /><text x={tx} y={PLAN_TOWER.y + PLAN_TOWER.h / 2 - 1.5} textAnchor="middle" fontSize="1.6" fill="var(--muted)">Torre</text></g>}
       {placed.map((s) => {
         const { x, y, w, h } = s.plan, on = s.id === selected;
         return (

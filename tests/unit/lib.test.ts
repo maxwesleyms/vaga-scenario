@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildIcs, googleCalendarUrl, outlookCalendarUrl } from "@/lib/calendar";
-import { PLAN_SPOTS } from "@/lib/plan";
+import { PLAN_ROOMS, PLAN_SPOTS, PLAN_UPPER_BOUNDS, PLAN_UPPER_SPOTS } from "@/lib/plan";
 import { spotStatus } from "@/lib/status";
 import { formatPeriod, zonedToUtc } from "@/lib/time";
 import { parseContact, password } from "@/lib/validation";
@@ -58,6 +58,14 @@ it("estado da vaga segue liberações e reservas", () => {
   expect(spotStatus(true, [rel], [res], t(20))).toBe("busy");
 });
 
+it("planta do segundo piso: vagas 64 a 99, sem sobreposição e dentro da laje", () => {
+  expect(PLAN_UPPER_SPOTS.map((s) => Number(s.identifier.slice(2))).sort((a, b) => a - b)).toEqual(Array.from({ length: 36 }, (_, i) => i + 64));
+  const b = PLAN_UPPER_BOUNDS, e = 0.06, boxes = [...PLAN_UPPER_SPOTS.map((s) => ({ name: s.identifier, ...s.plan })), ...PLAN_ROOMS];
+  for (const [i, p] of boxes.entries()) {
+    expect(p.x >= b.x && p.y >= b.y && p.x + p.w <= b.x + b.w && p.y + p.h <= b.y + b.h, p.name).toBe(true);
+    for (const q of boxes.slice(i + 1)) expect(p.x + p.w - e <= q.x || q.x + q.w - e <= p.x || p.y + p.h - e <= q.y || q.y + q.h - e <= p.y, `${p.name} x ${q.name}`).toBe(true);
+  }
+});
 it("planta: 63 vagas numeradas, 5 externas, sem sobreposição", () => {
   expect(PLAN_SPOTS.filter((s) => s.identifier.startsWith("G-"))).toHaveLength(63);
   expect(PLAN_SPOTS).toHaveLength(68);

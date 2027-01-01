@@ -63,7 +63,7 @@ test("cadastra condomínio, bloco, apartamentos, regras e vagas da planta", asyn
   await expect(root.getByText("Sem endereço")).toBeVisible();
   await root.locator("summary", { hasText: "Sem endereço" }).click();
   await root.getByRole("button", { name: "Importar vagas da planta" }).click();
-  await expect(root.getByText("68 vaga(s) importada(s) da planta.")).toBeVisible();
+  await expect(root.getByText("104 vaga(s) importada(s) da planta.")).toBeVisible();
   await root.goto("/admin/blocos");
   await root.getByLabel("Novo bloco").fill("Torre");
   await root.getByRole("button", { name: "Cadastrar bloco" }).click();
@@ -107,10 +107,11 @@ test("morador se cadastra, confirma o e-mail e aguarda autorização", async () 
   await expect(resident).toHaveURL(/\/app\?negado=1/);
 });
 
-test("administração cadastra as vagas do segundo andar", async () => {
+test("administração cadastra vagas de um andar sem planta", async () => {
   await root.goto("/admin/vagas");
   await root.locator("summary", { hasText: "Cadastrar várias vagas de um andar" }).click();
-  await root.getByLabel("Números das vagas").fill("64-90");
+  await root.getByLabel("Números das vagas").fill("100-126");
+  await root.locator("form", { hasText: "Números das vagas" }).getByLabel("Andar").selectOption({ label: "3º piso" });
   await root.getByRole("button", { name: "Cadastrar vagas do andar" }).click();
   await expect(root.getByText("27 vaga(s) cadastrada(s).")).toBeVisible();
   await healthy(root);
@@ -126,8 +127,10 @@ test("no primeiro acesso o morador autorizado escolhe a vaga, uma única vez", a
   await resident.getByRole("button", { name: "Escolher depois" }).click();
   await expect(resident.getByText("Falta indicar a vaga do seu apartamento.")).toBeVisible();
   await resident.getByRole("link", { name: "Escolher no mapa" }).click();
-  await resident.getByRole("button", { name: "2º andar" }).click();
+  await resident.getByRole("button", { name: "3º piso" }).click();
   await expect(resident.getByText("Disposição ilustrativa")).toBeVisible();
+  await resident.getByRole("button", { name: "2º piso" }).click();
+  await expect(resident.getByText("Disposição ilustrativa")).toHaveCount(0);
   await resident.getByLabel("Ou escolha pelo número").selectOption({ label: "G-070" });
   await expect(resident.getByText("Vaga G-070", { exact: true })).toBeVisible();
   await resident.getByLabel("Ou escolha pelo número").selectOption({ label: "G-025" });

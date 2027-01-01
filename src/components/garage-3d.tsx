@@ -5,7 +5,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { PLAN_PILLARS, PLAN_TOWER } from "@/lib/plan";
+import { PLAN_DECK, PLAN_PILLARS, PLAN_RAMP, PLAN_ROOMS, PLAN_TOWER, type Sheet } from "@/lib/plan";
 import type { SpotStatus } from "@/lib/status";
 import type { Bounds, Placed } from "./floor-plan";
 
@@ -16,14 +16,21 @@ export const PAINT = {
 const CARS = ["#f2f4f4", "#33464b", "#9aa9ac", "#0b6f7a", "#6d7b7f"];
 
 /** O piso inteiro é uma única textura desenhada em canvas: faixas, cores de estado e números. */
-export function useFloor(spots: Placed[], b: Bounds, dark: boolean, hasPlan: boolean) {
+export function useFloor(spots: Placed[], b: Bounds, dark: boolean, sheet: Sheet) {
   const texture = useMemo(() => {
     const k = Math.min(40, 2048 / Math.max(b.w, b.h));
     const c = document.createElement("canvas");
     c.width = Math.round(b.w * k); c.height = Math.round(b.h * k);
     const g = c.getContext("2d")!, p = dark ? PAINT.dark : PAINT.light;
-    g.fillStyle = p.ground; g.fillRect(0, 0, c.width, c.height);
-    if (hasPlan) { g.fillStyle = p.lane; g.fillRect((0 - b.x) * k, (4.8 - b.y) * k, 31 * k, 6 * k); g.fillRect((0 - b.x) * k, (34.8 - b.y) * k, 31 * k, 5 * k); g.fillRect((26.3 - b.x) * k, (4.8 - b.y) * k, 4.8 * k, 24 * k); }
+    const rect = (r: Bounds) => g.fillRect((r.x - b.x) * k, (r.y - b.y) * k, r.w * k, r.h * k);
+    const write = (text: string, x: number, y: number) => { g.fillStyle = p.text; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `500 ${Math.round(1.3 * k)}px "Saira Semi Condensed", sans-serif`; g.fillText(text, (x - b.x) * k, (y - b.y) * k); };
+    g.fillStyle = p.ground;
+    if (sheet === 1) {
+      PLAN_DECK.forEach(rect);
+      for (const r of PLAN_ROOMS) { g.fillStyle = p.lane; rect(r); write(r.name, r.x + r.w / 2, r.y + r.h / 2); }
+      write("Rampa", 18.8, 42.4);
+    } else g.fillRect(0, 0, c.width, c.height);
+    if (sheet === 0) { g.fillStyle = p.lane; g.fillRect((0 - b.x) * k, (4.8 - b.y) * k, 31 * k, 6 * k); g.fillRect((0 - b.x) * k, (34.8 - b.y) * k, 31 * k, 5 * k); g.fillRect((26.3 - b.x) * k, (4.8 - b.y) * k, 4.8 * k, 24 * k); }
     for (const s of spots) {
       const x = (s.plan.x - b.x) * k, y = (s.plan.y - b.y) * k, w = s.plan.w * k, h = s.plan.h * k;
       g.fillStyle = p[s.status]; g.globalAlpha = s.status === "inactive" ? 0.35 : 0.8; g.fillRect(x, y, w, h); g.globalAlpha = 1;
@@ -35,7 +42,7 @@ export function useFloor(spots: Placed[], b: Bounds, dark: boolean, hasPlan: boo
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     return t;
-  }, [spots, b, dark, hasPlan]);
+  }, [spots, b, dark, sheet]);
   useEffect(() => () => texture.dispose(), [texture]);
   return texture;
 }
@@ -105,6 +112,12 @@ function Pillars({ color }: { color: string }) {
   return <instancedMesh ref={ref} args={[undefined, undefined, PLAN_PILLARS.length]} frustumCulled={false}><boxGeometry args={[0.35, 2.8, 0.5]} /><meshStandardMaterial color={color} /></instancedMesh>;
 }
 
+/** Rampa da rua até o segundo piso. `base` desce a rampa quando o piso mostrado é o de cima. */
+export function Ramp({ color, base = 0 }: { color: string; base?: number }) {
+  const { x, y, w, h, rise } = PLAN_RAMP;
+  return <mesh position={[x + w / 2, base + rise / 2 - 0.12, y + h / 2]} rotation-z={Math.atan2(rise, w)}><boxGeometry args={[Math.hypot(w, rise), 0.2, h]} /><meshStandardMaterial color={color} /></mesh>;
+}
+
 function Camera({ b, animate }: { b: Bounds; animate: boolean }) {
   const { camera, size, gl, invalidate } = useThree();
   const t = useRef(animate ? 0 : 1);
@@ -135,11 +148,11 @@ function Camera({ b, animate }: { b: Bounds; animate: boolean }) {
   return <OrbitControls target={center} enablePan={false} enableZoom={false} minPolarAngle={0.15} maxPolarAngle={1.2} />;
 }
 
-export default function Garage3D({ spots, bounds, selected, onSelect, dark, animate, hasPlan }: {
-  spots: Placed[]; bounds: Bounds; selected: string | null; onSelect: (id: string) => void; dark: boolean; animate: boolean; hasPlan: boolean;
+export default function Garage3D({ spots, bounds, selected, onSelect, dark, animate, sheet }: {
+  spots: Placed[]; bounds: Bounds; selected: string | null; onSelect: (id: string) => void; dark: boolean; animate: boolean; sheet: Sheet;
 }) {
   const p = dark ? PAINT.dark : PAINT.light;
-  const floor = useFloor(spots, bounds, dark, hasPlan);
+  const floor = useFloor(spots, bounds, dark, sheet);
   const cars = useMemo(() => spots.filter((s) => s.status === "busy"), [spots]);
   const pins = spots.filter((s) => s.id === selected || (s.status !== "busy" && s.status !== "inactive"));
   const pick = (x: number, z: number) => spots.find((s) => x >= s.plan.x && x <= s.plan.x + s.plan.w && z >= s.plan.y && z <= s.plan.y + s.plan.h);
@@ -147,11 +160,12 @@ export default function Garage3D({ spots, bounds, selected, onSelect, dark, anim
     <Canvas frameloop="demand" dpr={[1, 1.75]} camera={{ fov: 38, near: 1, far: 400 }} gl={{ antialias: true, alpha: true, powerPreference: "low-power" }} aria-hidden>
       <ambientLight intensity={dark ? 1.1 : 1.7} /><directionalLight position={[30, 50, 20]} intensity={dark ? 1.6 : 2} />
       <mesh rotation-x={-Math.PI / 2} position={[bounds.x + bounds.w / 2, 0, bounds.y + bounds.h / 2]} onClick={(e) => { const s = e.delta < 6 && pick(e.point.x, e.point.z); if (s) onSelect(s.id); }}>
-        <planeGeometry args={[bounds.w, bounds.h]} /><meshBasicMaterial map={floor} toneMapped={false} />
+        <planeGeometry args={[bounds.w, bounds.h]} /><meshBasicMaterial map={floor} toneMapped={false} transparent />
       </mesh>
       {cars.length > 0 && <Cars spots={cars} />}
       {pins.map((s) => <Pin key={s.id} spot={s} color={p[s.status as SpotStatus]} selected={s.id === selected} animate={animate} />)}
-      {hasPlan && <><Tower dark={dark} /><Pillars color={p.edge} /></>}
+      {sheet !== null && <><Tower dark={dark} /><Ramp color={p.lane} base={sheet ? -PLAN_RAMP.rise : 0} /></>}
+      {sheet === 0 && <Pillars color={p.edge} />}
       <Camera b={bounds} animate={animate} />
     </Canvas>
   );

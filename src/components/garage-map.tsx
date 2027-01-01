@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
-import { floorsOf, layoutSpots, type MapSpot } from "@/lib/plan";
+import { floorsOf, layoutSpots, type MapSpot, sheetOf } from "@/lib/plan";
 import { STATUS, type SpotStatus } from "@/lib/status";
 import { boundsOf, FILL, FloorPlan, FloorTabs, Guard, SchematicNote, useView, ViewToggle } from "./floor-plan";
 import { useDark, useReduced } from "./preferences";
@@ -15,23 +15,23 @@ export function GarageMap({ spots: all, className = "h-[340px] sm:h-[460px]", de
   const dark = useDark(), reduced = useReduced(), view = useView();
   const floors = useMemo(() => floorsOf(all), [all]);
   const floor = chosen !== null && floors.includes(chosen) ? chosen : floors.includes(0) ? 0 : floors[0] ?? 0;
-  const { spots, placed, hasPlan, bounds } = useMemo(() => {
-    const spots = all.filter((s) => (s.floor ?? 0) === floor), hasPlan = spots.some((s) => s.plan);
-    const placed = layoutSpots(spots, !hasPlan && all.some((s) => s.plan));
-    return { spots, placed, hasPlan, bounds: boundsOf(placed, hasPlan) };
+  const { spots, placed, sheet, bounds } = useMemo(() => {
+    const spots = all.filter((s) => (s.floor ?? 0) === floor), sheet = sheetOf(spots, floor);
+    const placed = layoutSpots(spots, sheet === null && all.some((s) => s.plan));
+    return { spots, placed, sheet, bounds: boundsOf(placed, sheet) };
   }, [all, floor]);
   const cur = spots.find((s) => s.id === selected);
   if (!spots.length) return null;
-  const plan = <FloorPlan placed={placed} bounds={bounds} hasPlan={hasPlan} selected={selected} onSelect={setSelected} />;
+  const plan = <FloorPlan placed={placed} bounds={bounds} sheet={sheet} selected={selected} onSelect={setSelected} />;
 
   return (
     <section aria-label="Mapa da garagem" data-tour="mapa">
       <FloorTabs floors={floors} value={floor} onChange={(f) => { setFloor(f); setSelected(null); }} />
       <div className={`relative ${className}`}>
-        {view === "3d" ? <Guard fallback={plan}><Garage3D key={floor} spots={placed} bounds={bounds} selected={selected} onSelect={setSelected} dark={dark} animate={!reduced} hasPlan={hasPlan} /></Guard> : plan}
+        {view === "3d" ? <Guard fallback={plan}><Garage3D key={floor} spots={placed} bounds={bounds} selected={selected} onSelect={setSelected} dark={dark} animate={!reduced} sheet={sheet} /></Guard> : plan}
         <ViewToggle view={view} className={tall ? "bottom-2" : "top-2"} />
       </div>
-      {!hasPlan && all.some((s) => s.plan) && <SchematicNote />}
+      {sheet === null && all.some((s) => s.plan) && <SchematicNote />}
       {details && <>
         <div aria-live="polite" className="min-h-14 border-t border-line px-1 py-3">
           {cur ? <p className="flex flex-wrap items-center gap-x-4 gap-y-1"><strong className="font-display text-xl font-medium">Vaga {cur.identifier}</strong><StatusBadge status={cur.status} />{cur.mine && <span className="text-sm text-muted">Sua vaga</span>}</p>

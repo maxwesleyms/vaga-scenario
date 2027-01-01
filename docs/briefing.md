@@ -27,10 +27,13 @@
 - 63 vagas numeradas (01 a 63, portes P, M e G; 11 a 13 acessíveis), 4 de visitantes e 1 externa acessível: 68.
 - Cores turquesa e grafite, origem da paleta.
 
+## Lido na prancha FL.104 R05
+
+- 36 vagas numeradas no segundo piso (64 a 99), academia, quadra de squash e a rampa de acesso.
+
 ## Não consta na prancha
 
 - Quais vagas pertencem a quais apartamentos, nem a relação de blocos e unidades: são cadastrados no painel.
-- A planta do primeiro pavimento de garagem, citado apenas na tabela de níveis. Essas vagas entram manualmente e não aparecem no 3D.
 
 O PDF não está neste repositório. `src/lib/plan.ts` contém somente a posição e o número das vagas.
 
@@ -41,4 +44,5 @@ O PDF não está neste repositório. `src/lib/plan.ts` contém somente a posiç�
 - Só aparecem como livres as vagas de morador, ativas e sem vínculo. Visitante e PCD ficam com a administração. O mapa nunca diz de quem é uma vaga.
 - "Escolher depois" adia por 12 horas. "Não tem vaga" também conta como escolha.
 - Se a administração já ligou uma vaga ao apartamento, a pergunta não aparece.
-- Andares acima do térreo: a planta não foi fornecida. As vagas são cadastradas por andar, em lote, e a disposição no mapa é ilustrativa e identificada como tal. A altura do apartamento na torre também é ilustrativa.
+- Segundo piso: transcrito da folha 104 (R05), "Planta 1º Pavimento", cota 103,73. São 36 vagas, 64 a 99, com acesso pela rampa de 15,91 m (20,30%). No sistema ele aparece como "2º piso", como os moradores o chamam.
+- Outros andares, sem planta, podem ser cadastrados em lote; a disposição no mapa é ilustrativa e identificada como tal. A altura do apartamento na torre também é ilustrativa.
