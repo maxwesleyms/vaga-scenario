@@ -22,6 +22,7 @@ Agendadores ── /api/cron/tick ── tick() ── avisos + fila de e-mail �
 |---|---|
 | Drizzle em vez de Prisma | A regra central depende de restrições de exclusão do PostgreSQL; as migrações são SQL revisável, sem motor binário no serverless |
 | Conflitos barrados no banco (`EXCLUDE USING gist`) | Vale mesmo com requisições simultâneas ou acesso fora da aplicação |
+| Caminho até a vaga em `src/lib/route.ts`, calculado da planta | As folhas 102 e 104 mostram as entradas de veículos, os corredores e a rampa; vaga fora das plantas não ganha animação. O link `/chegar/…` é assinado e só mostra o trajeto: não consulta nem cancela a reserva |
 | Uma vaga por pessoa no mesmo período, em cada condomínio | Conferido ao reservar, com trava por pessoa; visitante sem conta é reconhecido pelo contato, então outro contato não é detectado |
 | Sessão no banco, não JWT | Permite revogar na hora: suspensão, troca de senha, perda de aparelho |
 | Conta criada só após o código | Não acumula cadastros de e-mails alheios |

@@ -49,7 +49,7 @@ async function release(spot: string, community = false) {
   await next(resident, "Liberar vaga");
 }
 
-let root: Page, resident: Page, visitor: Page, inviteUrl = "", reservationUrl = "";
+let root: Page, resident: Page, visitor: Page, inviteUrl = "", reservationUrl = "", routeUrl = "";
 const contexts: BrowserContext[] = [], errors: string[] = [];
 test.beforeAll(async ({ browser }) => {
   for (let i = 0; i < 3; i++) contexts.push(await browser.newContext());
@@ -308,6 +308,7 @@ test("visitante confirma sem criar conta e o link não aceita uma segunda pessoa
   await expect(visitor.getByRole("heading", { name: "Informações da vaga" })).toBeVisible();
   await skipTour(visitor);
   await expect(visitor.getByText("Marina")).toHaveCount(0);
+  await expect(visitor.getByRole("region", { name: "Linha do tempo da vaga" }).locator("[data-part=available]").first()).toBeVisible();
   await healthy(visitor);
   const other = await (await browser.newContext()).newPage();
   await other.goto(inviteUrl);
@@ -327,6 +328,26 @@ test("visitante confirma sem criar conta e o link não aceita uma segunda pessoa
   await visitor.getByRole("button", { name: "Confirmar utilização" }).click();
   await expect(visitor.getByRole("heading", { name: "Reserva confirmada", level: 1 })).toBeVisible();
   reservationUrl = visitor.url().split("?")[0]!;
+  // Depois de confirmar: o carro vai da rua até a vaga, com o caminho também em texto.
+  const guide = visitor.getByRole("region", { name: "Como chegar" });
+  await expect(guide.getByText("A vaga G-025 fica à sua esquerda.").last()).toBeVisible();
+  await guide.getByRole("button", { name: "Pausar" }).click();
+  await expect(guide.getByRole("button", { name: "Continuar" })).toBeVisible();
+  await healthy(visitor);
+  const whats = new URL((await guide.getByRole("link", { name: "Enviar caminho pelo WhatsApp" }).getAttribute("href"))!).searchParams.get("text")!;
+  routeUrl = /https?:\/\/\S+\/chegar\/\S+/.exec(whats)![0];
+  expect(whats).not.toContain("/r/");
+  const friend = await (await browser.newContext()).newPage();
+  await friend.goto(routeUrl);
+  await expect(friend.getByRole("heading", { name: "Como chegar à vaga G-025" })).toBeVisible();
+  await expect(friend.getByText(/Caio|Marina|Cancelar reserva/)).toHaveCount(0);
+  await expect(friend.getByRole("button", { name: "Ver de novo" })).toBeVisible({ timeout: 40_000 });
+  await healthy(friend);
+  await friend.emulateMedia({ reducedMotion: "reduce" });
+  await friend.reload();
+  await expect(friend.getByRole("img", { name: /caminho desde a rua/ })).toBeVisible();
+  await expect(friend.locator("canvas")).toHaveCount(0);
+  await friend.context().close();
   await healthy(visitor);
   await other.getByLabel(/Li e aceito/).check();
   await other.getByRole("button", { name: "Confirmar utilização" }).click();
@@ -368,6 +389,8 @@ test("após o término, a rotina encerra e os dois avaliam uma única vez", asyn
   await pool.end();
   expect((await visitor.request.get("/api/cron/tick")).status()).toBe(401);
   expect((await visitor.request.get("/api/cron/tick", { headers: { authorization: "Bearer cron-de-teste" } })).status()).toBe(200);
+  await visitor.goto(routeUrl);
+  await expect(visitor.getByText("Este caminho não vale mais")).toBeVisible();
   await visitor.goto(reservationUrl);
   await showsCondoLogo(visitor);
   await expect(visitor.getByRole("heading", { name: "Como foi sua experiência?" })).toBeVisible();

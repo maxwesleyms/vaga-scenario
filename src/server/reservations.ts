@@ -5,7 +5,7 @@ import { brandOf } from "@/lib/brand";
 import { formatPeriod } from "@/lib/time";
 import { type Access, can, requireCan } from "./access";
 import { audit } from "./audit";
-import { decrypt, encrypt, hashToken, mac, reservationToken } from "./crypto";
+import { decrypt, encrypt, hashToken, mac, readRouteToken, reservationToken } from "./crypto";
 import { DomainError, ForbiddenError, pgError } from "./errors";
 import { holdsSpot, managesRelease, notifyManagers } from "./household";
 import { notifyGuest, notifyUser } from "./notifications";
@@ -109,6 +109,20 @@ export async function getReservation(db: Conn, token: string) {
     .innerJoin(releases, eq(releases.id, reservations.releaseId)).innerJoin(spots, eq(spots.id, reservations.spotId))
     .innerJoin(condominiums, eq(condominiums.id, reservations.condominiumId)).where(eq(reservations.tokenHash, hashToken(token)));
   return row ?? null;
+}
+
+/** Dados do link do trajeto: nada sobre quem reservou ou liberou. */
+export async function getRoute(db: Conn, token: string) {
+  const id = readRouteToken(token);
+  if (!id) return null;
+  const [row] = await db.select({ status: reservations.status, startsAt: reservations.startsAt, endsAt: reservations.endsAt, spot: spots, condo: condominiums }).from(reservations)
+    .innerJoin(spots, eq(spots.id, reservations.spotId)).innerJoin(condominiums, eq(condominiums.id, reservations.condominiumId)).where(eq(reservations.id, id));
+  if (!row) return null;
+  const { spot, condo } = row;
+  return {
+    valid: row.status === "confirmed" && row.endsAt > new Date(), startsAt: row.startsAt, endsAt: row.endsAt, address: [condo.address, condo.city].filter(Boolean).join(", "),
+    spot: { identifier: spot.identifier, plan: spot.plan, floor: spot.floor }, condo: { id: condo.id, name: condo.name, logoVersion: condo.logoVersion, timezone: condo.timezone },
+  };
 }
 
 async function lockById(tx: Tx, id: string, userId?: string) {

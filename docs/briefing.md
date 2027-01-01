@@ -31,6 +31,11 @@
 
 - 36 vagas numeradas no segundo piso (64 a 99), academia, quadra de squash e a rampa de acesso.
 
+## Acesso de veículos
+
+- As folhas mostram duas entradas e saídas de veículos na Rua Francisco Rodrigues, cada uma com portão motorizado. De frente para o prédio, a da esquerda dá no térreo; a da direita, na rampa do 2º piso.
+- O sentido de circulação interno não consta. A animação usa o caminho mais direto pelos corredores e avisa que é ilustrativa.
+
 ## Não consta na prancha
 
 - Quais vagas pertencem a quais apartamentos, nem a relação de blocos e unidades: são cadastrados no painel.

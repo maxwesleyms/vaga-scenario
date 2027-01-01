@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildIcs, googleCalendarUrl, outlookCalendarUrl } from "@/lib/calendar";
-import { PLAN_ROOMS, PLAN_SPOTS, PLAN_UPPER_BOUNDS, PLAN_UPPER_SPOTS } from "@/lib/plan";
+import { dayBars } from "@/lib/timeline";
+import { routeTo } from "@/lib/route";
+import { PLAN_TOWER, PLAN_ROOMS, PLAN_SPOTS, PLAN_UPPER_BOUNDS, PLAN_UPPER_SPOTS } from "@/lib/plan";
 import { spotStatus } from "@/lib/status";
 import { formatPeriod, zonedToUtc } from "@/lib/time";
 import { parseContact, password } from "@/lib/validation";
@@ -85,4 +87,35 @@ it("contato, senha e cifra", () => {
   const c = encrypt("segredo");
   expect(decrypt(c)).toBe("segredo");
   expect(decrypt(c.slice(0, -3) + "AAA")).toBeNull();
+});
+
+it("há um caminho da rua até cada vaga das plantas, sem atravessar a torre nem outra vaga", () => {
+  for (const [list, floor] of [[PLAN_SPOTS, 0], [PLAN_UPPER_SPOTS, 1]] as const) for (const s of list) {
+    const r = routeTo(s.plan, floor)!, end = r.points.at(-1)!;
+    expect(r.points[0]!.x, s.identifier).toBeLessThan(-9);
+    expect([end.x, end.y]).toEqual([expect.closeTo(s.plan.x + s.plan.w / 2, 5), expect.closeTo(s.plan.y + s.plan.h / 2, 5)]);
+    expect(end.z > 3, s.identifier).toBe(floor === 1);
+    expect(r.steps.at(-1)!.text).toContain(s.identifier);
+    const walls = [...list.filter((o) => o !== s).map((o) => ({ name: o.identifier, ...o.plan })), { name: "torre", ...PLAN_TOWER }, ...(floor ? PLAN_ROOMS : [])];
+    for (const p of r.points) for (const w of walls) expect(p.x > w.x && p.x < w.x + w.w && p.y > w.y && p.y < w.y + w.h, `${s.identifier} passa por ${w.name}`).toBe(false);
+  }
+  const g = PLAN_SPOTS.find((s) => s.identifier === "G-025")!;
+  expect(routeTo(g.plan, 0)!.steps.map((x) => /esquerda|direita/.exec(x.text)?.[0])).toEqual(["esquerda", undefined, "direita", "esquerda", "esquerda"]);
+  expect(routeTo(g.plan, 2)).toBeNull();
+  expect(routeTo({ ...g.plan, x: 3.33 }, 0)).toBeNull();
+  expect(routeTo(null, 0)).toBeNull();
+});
+
+it("linha do tempo separa o que está disponível em cada dia", () => {
+  const at = (s: string) => new Date(`${s}:00-03:00`);
+  expect(dayBars(at("2027-01-15T06:00"), at("2027-01-15T18:00"))).toEqual([{ key: "2027-01-15", day: "2027-01-15", label: "sexta-feira, 15/01/2027", from: 0.25, to: 0.75, text: "Disponível das 06:00 às 18:00" }]);
+  const night = dayBars(at("2027-01-15T18:00"), at("2027-01-16T06:00"));
+  expect(night.map((b) => [b.from, b.to, b.text])).toEqual([[0.75, 1, "Disponível das 18:00 às 24:00"], [0, 0.25, "Disponível das 00:00 às 06:00"]]);
+  // Termina à meia-noite: não cria um dia vazio. Dias inteiros seguidos viram uma linha só.
+  expect(dayBars(at("2027-01-15T00:00"), at("2027-01-16T00:00")).map((b) => b.text)).toEqual(["Disponível o dia inteiro"]);
+  const long = dayBars(at("2027-01-15T12:00"), at("2027-02-10T12:00"));
+  expect(long).toHaveLength(3);
+  expect(long[1]).toMatchObject({ label: "sábado, 16/01/2027 até 09/02/2027", text: "Disponível nestes dias inteiros" });
+  // Virada do horário de verão (2018): o dia começou à 1h.
+  expect(dayBars(new Date("2018-11-04T12:00:00Z"), new Date("2018-11-04T20:00:00Z"))).toHaveLength(1);
 });

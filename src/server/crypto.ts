@@ -27,6 +27,12 @@ export function safeEqual(a: string, b: string) {
 
 /** Tokens de link são derivados: o dono pode recompartilhar sem que o banco guarde o token. */
 export const releaseToken = (id: string, version: number) => mac("release-link", `${id}:${version}`);
+/** Link só do trajeto: assinado a partir da reserva e sem nenhum poder sobre ela. */
+export const routeToken = (id: string) => id.replaceAll("-", "") + mac("route-link", id);
+export function readRouteToken(token: string) {
+  const m = /^([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})/.exec(token), id = m?.slice(1).join("-");
+  return id && safeEqual(token, routeToken(id)) ? id : null;
+}
 export const reservationToken = (id: string) => mac("reservation-link", id);
 
 export function encrypt(plain: string) {

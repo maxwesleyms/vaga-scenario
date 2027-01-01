@@ -2,9 +2,9 @@ import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db, guest, hours, makeCondo, makeUser, outbox, resetDb, shift } from "./helpers";
 import { condominiums, notifications, ratings, releases, reservations, spots } from "@/db/schema";
-import { releaseToken } from "@/server/crypto";
+import { releaseToken, routeToken } from "@/server/crypto";
 import { cancelRelease, createRelease, rotateLink } from "@/server/releases";
-import { cancelReservation, decideReservation, getInvitation, getReservation, reserve, submitRating } from "@/server/reservations";
+import { cancelReservation, decideReservation, getInvitation, getReservation, getRoute, reserve, submitRating } from "@/server/reservations";
 import { tick } from "@/server/scheduler";
 
 let c: Awaited<ReturnType<typeof makeCondo>>;
@@ -105,6 +105,17 @@ describe("reserva", () => {
     await by(c.neighbor);
     const hidden = await release(6, 7);
     await expect(by(c.neighbor, hidden.id)).rejects.toThrow(/não encontrada/);
+  });
+  it("o link do caminho não dá acesso à reserva e deixa de valer com ela", async () => {
+    const r = await release(), x = await reserve(db, guest(releaseToken(r.id, 1))), token = routeToken(x.id);
+    const route = (await getRoute(db, token))!;
+    expect(route).toMatchObject({ valid: true, spot: { identifier: c.spot.identifier } });
+    expect(JSON.stringify(route)).not.toMatch(/Visita Teste|guest|responsible|token/i);
+    for (const bad of [token.slice(0, -1), token.slice(0, 32), `${token}x`, x.token, token.replace(/^./, (ch) => (ch === "a" ? "b" : "a"))]) expect(await getRoute(db, bad)).toBeNull();
+    expect(await getReservation(db, token)).toBeNull();
+    await expect(cancelReservation(db, x.id, { token })).rejects.toThrow(/permissão/);
+    await cancelReservation(db, x.id, { token: x.token });
+    expect((await getRoute(db, token))!.valid).toBe(false);
   });
   it("cada pessoa usa uma vaga por vez, com conta ou só pelo contato", async () => {
     const spot = async (n: string) => (await db.insert(spots).values({ condominiumId: c.condo.id, blockId: c.spot.blockId, apartmentId: c.spot.apartmentId, responsibleUserId: c.owner.user.id, identifier: n }).returning())[0]!.id;

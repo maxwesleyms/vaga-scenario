@@ -77,7 +77,7 @@ function Cars({ spots }: { spots: Placed[] }) {
 }
 
 /** Marcador flutuante das vagas que interessam: livres, futuras e reservadas. */
-function Pin({ spot, color, selected, animate }: { spot: Placed; color: string; selected: boolean; animate: boolean }) {
+export function Pin({ spot, color, selected, animate }: { spot: Placed; color: string; selected: boolean; animate: boolean }) {
   const ref = useRef<THREE.Mesh>(null);
   useFrame(({ clock, invalidate }) => {
     if (!ref.current || !selected || !animate) return;
@@ -90,7 +90,7 @@ function Pin({ spot, color, selected, animate }: { spot: Placed; color: string; 
   );
 }
 
-function Tower({ dark }: { dark: boolean }) {
+export function Tower({ dark }: { dark: boolean }) {
   const p = dark ? PAINT.dark : PAINT.light, h = 7;
   const box = useMemo(() => new THREE.BoxGeometry(PLAN_TOWER.w, h, PLAN_TOWER.h), []);
   const edges = useMemo(() => new THREE.EdgesGeometry(box), [box]);
@@ -103,7 +103,7 @@ function Tower({ dark }: { dark: boolean }) {
   );
 }
 
-function Pillars({ color }: { color: string }) {
+export function Pillars({ color }: { color: string }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     PLAN_PILLARS.forEach((p, i) => ref.current!.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, 1.4, p.y)));

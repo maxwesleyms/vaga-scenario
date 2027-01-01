@@ -16,7 +16,7 @@ export function proxy(req: NextRequest) {
   const res = NextResponse.next({ request: { headers } });
   res.headers.set("content-security-policy", csp);
   // Páginas com token ou sessão nunca são indexadas nem ficam em cache compartilhado.
-  if (/^\/(app|admin|v|r|ativar|api)(\/|$)/.test(req.nextUrl.pathname)) {
+  if (/^\/(app|admin|v|r|chegar|ativar|api)(\/|$)/.test(req.nextUrl.pathname)) {
     res.headers.set("x-robots-tag", "noindex, nofollow");
     res.headers.set("cache-control", "private, no-store");
   }
