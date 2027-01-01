@@ -28,7 +28,7 @@ describe("liberação", () => {
     await expect(release(3, 4)).rejects.toThrow(/limite de 1/);
   });
   it("só o responsável libera a vaga", async () => {
-    await expect(createRelease(db, c.neighbor, { spotId: c.spot.id, start: hours(1), end: hours(2), visibility: "link", notes: "" })).rejects.toThrow(/não é responsável/);
+    await expect(createRelease(db, c.neighbor, { spotId: c.spot.id, start: hours(1), end: hours(2), visibility: "link", notes: "" })).rejects.toThrow(/não é do seu apartamento/);
   });
   it("impede sobreposição mesmo em paralelo e aceita períodos encostados", async () => {
     const r = await Promise.allSettled([release(1, 4), release(2, 5), release(3, 6)]);

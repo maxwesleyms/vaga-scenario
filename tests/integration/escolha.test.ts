@@ -1,9 +1,11 @@
-import { and, eq, isNotNull } from "drizzle-orm";
+import { readFileSync } from "node:fs";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { access, db, hours, makeCondo, makeUser, resetDb } from "./helpers";
-import { apartments, memberships, notifications, spots, userRoles } from "@/db/schema";
+import { apartments, auditLogs, memberships, notifications, onboarding, releases, spots, userRoles } from "@/db/schema";
 import * as admin from "@/server/admin";
-import { createRelease } from "@/server/releases";
+import { cancelRelease, createRelease } from "@/server/releases";
+import { reserve } from "@/server/reservations";
 import { choiceSpots, chooseSpots, pendingChoices, reopenChoice } from "@/server/spot-choice";
 
 type C = Awaited<ReturnType<typeof makeCondo>>;
@@ -132,5 +134,42 @@ describe("escolha da vaga pelo morador", () => {
     const r = await Promise.allSettled([chooseSpots(db, p!.a, { apartmentId: p!.apt.id, spotIds: ids }), chooseSpots(db, q!.a, { apartmentId: q!.apt.id, spotIds: [...ids].reverse() })]);
     expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
     expect((await spot("G-085")).apartmentId).toBe((await spot("G-086")).apartmentId);
+  });
+  it("moradores da mesma unidade dividem a vaga; os de outra, não", async () => {
+    await admin.saveCondominium(db, c.manager, c.condo.id, { name: c.condo.name, spotsPerApartment: 1 });
+    const m = await resident("801"), mate = await access((await makeUser("morador", c.condo.id, m.apt.id)).id), stranger = await resident("802");
+    const s = await spot("G-090"), make = (who: typeof mate, from: number) => createRelease(db, who, { spotId: s.id, start: hours(from), end: hours(from + 2), visibility: "community", notes: "" });
+    await chooseSpots(db, m.a, { apartmentId: m.apt.id, spotIds: [s.id] });
+    const told = (id: string, type: "vaga" | "liberada" | "cancelada") => db.$count(notifications, and(eq(notifications.userId, id), eq(notifications.type, type)));
+    expect(await told(mate.user.id, "vaga")).toBe(1);
+    await expect(make(stranger.a, 50)).rejects.toThrow(/não é do seu apartamento/);
+    const r = await make(mate, 50);
+    expect(await told(m.a.user.id, "liberada")).toBe(1);
+    await expect(make(m.a, 51)).rejects.toThrow(/já tem uma liberação/);
+    await expect(reserve(db, { via: { releaseId: r.id, access: m.a }, name: "Eu", contact: "eu@exemplo.com", contactKind: "email", emailOptIn: false, rulesVersion: c.condo.rulesVersion })).rejects.toThrow(/Esta vaga é sua/);
+    await expect(cancelRelease(db, m.a, r.id)).rejects.toThrow(/não encontrada/);
+    await cancelRelease(db, mate, r.id);
+    expect(await told(m.a.user.id, "cancelada")).toBe(1);
+    // Quem escolheu sai da unidade: a vaga fica com quem continua nela.
+    const leave = async (who: typeof mate) => admin.decideMembership(db, c.manager, (await db.select().from(memberships).where(and(eq(memberships.userId, who.user.id), eq(memberships.apartmentId, m.apt.id))))[0]!.id, false);
+    await leave(m.a);
+    expect(await spot("G-090")).toMatchObject({ apartmentId: m.apt.id, responsibleUserId: mate.user.id });
+    await expect(make(m.a, 60)).rejects.toThrow();
+  });
+  it("reinício do primeiro acesso reabre a escolha, menos onde há liberação aberta", async () => {
+    const a = await resident("901"), b = await resident("902"), [x, y] = [await spot("G-091"), await spot("G-092")];
+    await chooseSpots(db, a.a, { apartmentId: a.apt.id, spotIds: [x.id] });
+    await chooseSpots(db, b.a, { apartmentId: b.apt.id, spotIds: [y.id] });
+    await createRelease(db, b.a, { spotId: y.id, start: hours(5), end: hours(8), visibility: "link", notes: "" });
+    await db.insert(onboarding).values({ userId: a.a.user.id, profile: "morador" });
+    const before = await db.$count(releases);
+    await db.execute(sql.raw(readFileSync("drizzle/0004_reiniciar_primeiro_acesso.sql", "utf8")));
+    expect(await spot("G-091")).toMatchObject({ apartmentId: null, responsibleUserId: null });
+    expect(await pendingChoices(db, a.a.user.id)).toHaveLength(1);
+    expect(await spot("G-092")).toMatchObject({ apartmentId: b.apt.id });
+    expect(await pendingChoices(db, b.a.user.id)).toEqual([]);
+    expect([await db.$count(onboarding), await db.$count(releases)]).toEqual([0, before]);
+    const [log] = await db.select().from(auditLogs).where(and(eq(auditLogs.action, "reiniciar_primeiro_acesso"), eq(auditLogs.resourceId, x.id)));
+    expect(log!.meta).toMatchObject({ apartamento: a.apt.id, responsavel: a.a.user.id });
   });
 });

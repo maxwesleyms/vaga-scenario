@@ -15,6 +15,8 @@ async function main() {
     throw new Error("DATABASE_URL não configurada");
   }
   const pool = new Pool({ connectionString: url, max: 1 });
+  // Contagens de rotinas únicas (RAISE NOTICE) aparecem no log do deploy; nunca dados pessoais.
+  pool.on("connect", (c) => c.on("notice", (n) => { if (n.message?.startsWith("vagas:")) console.log(n.message); }));
   const db = drizzle(pool, { schema });
   await migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
   await ensureSystemRoles(db);

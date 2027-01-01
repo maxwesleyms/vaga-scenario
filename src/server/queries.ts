@@ -5,17 +5,20 @@ import { apartments, blocks, condominiums, memberships, notifications, onboardin
 import type { MapSpot } from "@/lib/plan";
 import { spotStatus } from "@/lib/status";
 import type { Access } from "./access";
+import { holdsSpot, housemates } from "./household";
 
 /** Mapa com estados: não inclui nome, contato nem quem reservou. */
 export async function garageMap(condominiumId: string, userId?: string): Promise<MapSpot[]> {
   const now = new Date();
-  const [list, rel, res] = await Promise.all([
+  const [list, rel, res, own] = await Promise.all([
     db.select().from(spots).where(eq(spots.condominiumId, condominiumId)).orderBy(asc(spots.identifier)),
     db.select().from(releases).where(and(eq(releases.condominiumId, condominiumId), eq(releases.status, "active"), gt(releases.endsAt, now))),
     db.select().from(reservations).where(and(eq(reservations.condominiumId, condominiumId), inArray(reservations.status, ["pending", "confirmed"]), gt(reservations.endsAt, now))),
+    userId ? db.select({ id: spots.id }).from(spots).where(and(eq(spots.condominiumId, condominiumId), holdsSpot(userId))) : [],
   ]);
+  const mine = new Set(own.map((s) => s.id));
   return list.map((s) => ({
-    id: s.id, identifier: s.identifier, floor: s.floor, plan: s.plan, mine: Boolean(userId && s.responsibleUserId === userId),
+    id: s.id, identifier: s.identifier, floor: s.floor, plan: s.plan, mine: mine.has(s.id),
     status: spotStatus(s.active, rel.filter((r) => r.spotId === s.id), res.filter((r) => r.spotId === s.id), now),
   }));
 }
@@ -57,7 +60,7 @@ export async function communityReleases(a: Access) {
     .innerJoin(spots, eq(spots.id, releases.spotId)).innerJoin(condominiums, eq(condominiums.id, releases.condominiumId))
     .leftJoin(reservations, and(eq(reservations.releaseId, releases.id), inArray(reservations.status, ["pending", "confirmed"])))
     .where(and(inArray(releases.condominiumId, ids), eq(releases.visibility, "community"), eq(releases.status, "active"), eq(spots.active, true), eq(condominiums.active, true),
-      gt(releases.endsAt, sql`now()`), isNull(reservations.id), sql`${releases.createdBy} <> ${a.user.id}`)).orderBy(asc(releases.startsAt)).limit(100);
+      gt(releases.endsAt, sql`now()`), isNull(reservations.id), sql`${releases.createdBy} <> ${a.user.id}`, sql`not coalesce(${holdsSpot(a.user.id)}, false)`)).orderBy(asc(releases.startsAt)).limit(100);
 }
 
 export const myReservations = (userId: string) =>
@@ -67,7 +70,15 @@ export const myReservations = (userId: string) =>
 
 export const mySpots = (userId: string) =>
   db.select({ spot: spots, condo: condominiums, unit: { number: apartments.number, block: blocks.name } }).from(spots).innerJoin(condominiums, eq(condominiums.id, spots.condominiumId))
-    .leftJoin(apartments, eq(apartments.id, spots.apartmentId)).leftJoin(blocks, eq(blocks.id, apartments.blockId)).where(eq(spots.responsibleUserId, userId)).orderBy(spots.identifier);
+    .leftJoin(apartments, eq(apartments.id, spots.apartmentId)).leftJoin(blocks, eq(blocks.id, apartments.blockId)).where(holdsSpot(userId)).orderBy(spots.identifier);
+
+/** Com quem o morador divide as vagas do apartamento e o que essas pessoas liberaram. */
+export async function sharedSpots(userId: string) {
+  const mine = await mySpots(userId), people = await housemates(db, [...new Set(mine.flatMap(({ spot }) => spot.apartmentId ?? []))]);
+  const others = mine.length ? await db.select({ spotId: releases.spotId, by: users.name, startsAt: releases.startsAt, endsAt: releases.endsAt }).from(releases).innerJoin(users, eq(users.id, releases.createdBy))
+    .where(and(inArray(releases.spotId, mine.map((m) => m.spot.id)), eq(releases.status, "active"), gt(releases.endsAt, sql`now()`), sql`${releases.createdBy} <> ${userId}`)).orderBy(asc(releases.startsAt)) : [];
+  return mine.map((m) => ({ ...m, mates: people.filter((p) => p.apartmentId === m.spot.apartmentId && p.id !== userId).map((p) => p.name), releases: others.filter((r) => r.spotId === m.spot.id) }));
+}
 
 /** Avaliações recebidas: sem identificar quem escreveu. */
 export const receivedRatings = (userId: string) =>

@@ -17,6 +17,7 @@ import { DomainError } from "@/server/errors";
 import { dispatchEmails, markRead } from "@/server/notifications";
 import { rateLimit } from "@/server/rate-limit";
 import { cancelRelease, createRelease, rotateLink } from "@/server/releases";
+import { holdsSpot } from "@/server/household";
 import * as reservations from "@/server/reservations";
 import { actionUser, clearChoiceLater, clearFlow, clearSession, clientIp, getCurrent, getFlow, setChoiceLater, setFlow } from "@/server/session";
 import { getSettings } from "@/server/settings";
@@ -35,8 +36,8 @@ export async function createReleaseAction(_: ActionState, form: FormData): S {
     visibility: z.enum(["link", "community"]).default("link"), notes: v.notes,
   }), form, async (d) => {
     const a = await actionUser();
-    const [c] = await db.select({ tz: condominiums.timezone }).from(spots).innerJoin(condominiums, eq(condominiums.id, spots.condominiumId)).where(and(eq(spots.id, d.spotId), eq(spots.responsibleUserId, a.user.id)));
-    if (!c) throw new DomainError("Você não é responsável por esta vaga.");
+    const [c] = await db.select({ tz: condominiums.timezone }).from(spots).innerJoin(condominiums, eq(condominiums.id, spots.condominiumId)).where(and(eq(spots.id, d.spotId), holdsSpot(a.user.id)));
+    if (!c) throw new DomainError("Esta vaga não é do seu apartamento.");
     const start = zonedToUtc(d.startDate, d.startTime, c.tz), end = zonedToUtc(d.endDate, d.endTime, c.tz);
     if (!start || !end) throw new DomainError("Data ou horário inválido.");
     const r = await createRelease(db, a, { spotId: d.spotId, start, end, visibility: d.visibility, notes: d.notes });

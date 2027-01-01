@@ -6,6 +6,7 @@ import { type Access, requireCan } from "./access";
 import { audit } from "./audit";
 import { hashToken, releaseToken } from "./crypto";
 import { DomainError, pgError } from "./errors";
+import { holdsSpot, otherHousemates } from "./household";
 import { notifyGuest, notifyUser } from "./notifications";
 
 type Condo = typeof condominiums.$inferSelect;
@@ -27,9 +28,9 @@ export async function createRelease(
 ) {
   try {
     return await db.transaction(async (tx) => {
-      const [row] = await tx.select({ spot: spots, condo: condominiums }).from(spots)
+      const [row] = await tx.select({ spot: spots, condo: condominiums, holds: holdsSpot(access.user.id) }).from(spots)
         .innerJoin(condominiums, eq(condominiums.id, spots.condominiumId)).where(eq(spots.id, i.spotId)).for("update", { of: spots });
-      if (!row || row.spot.responsibleUserId !== access.user.id) throw new DomainError("Você não é responsável por esta vaga.");
+      if (!row || !row.holds) throw new DomainError("Esta vaga não é do seu apartamento.");
       const { spot, condo } = row;
       requireCan(access, "liberacoes.criar", condo.id);
       if (!condo.active || !spot.active) throw new DomainError("Esta vaga está inativa.");
@@ -48,6 +49,9 @@ export async function createRelease(
       await notifyUser(tx, access.user.id, {
         type: "liberada", title: `Vaga ${spot.identifier} liberada`, body: formatPeriod(i.start, i.end, condo.timezone),
         href: `/app/liberacoes/${id}`, dedupeKey: `liberada:${id}`,
+      });
+      for (const m of await otherHousemates(tx, spot.apartmentId, access.user.id)) await notifyUser(tx, m.id, {
+        type: "liberada", title: `${access.user.name} liberou a vaga ${spot.identifier}`, body: formatPeriod(i.start, i.end, condo.timezone), href: "/app/vagas", dedupeKey: `liberada:${id}:${m.id}`,
       });
       return rel!;
     });
@@ -72,6 +76,10 @@ export async function cancelRelease(db: Db, access: Access, id: string) {
       .where(and(eq(reservations.releaseId, id), inArray(reservations.status, ["pending", "confirmed"]))).returning();
     for (const g of gone)
       await notifyGuest(tx, g.id, { type: "cancelada", title: "Sua reserva foi cancelada", body: "O morador cancelou a liberação da vaga.", dedupeKey: `cancelada:g:${g.id}` });
+    const [spot] = await tx.select().from(spots).where(eq(spots.id, r.spotId));
+    for (const m of await otherHousemates(tx, spot!.apartmentId, access.user.id)) await notifyUser(tx, m.id, {
+      type: "cancelada", title: `${access.user.name} cancelou a liberação da vaga ${spot!.identifier}`, body: "A vaga voltou a ser do apartamento nesse período.", href: "/app/vagas", dedupeKey: `liberacao-cancelada:${id}:${m.id}`,
+    });
     await audit(tx, { actorId: access.user.id, condominiumId: r.condominiumId, action: "cancelar", resource: "liberacao", resourceId: id });
   });
 }

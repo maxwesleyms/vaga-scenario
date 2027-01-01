@@ -4,6 +4,7 @@ import { apartments, blocks, condominiums, memberships, releases, roles, spots, 
 import { type Access, requireCan } from "./access";
 import { audit } from "./audit";
 import { DomainError } from "./errors";
+import { otherHousemates } from "./household";
 import { notifyUser } from "./notifications";
 
 /**
@@ -62,6 +63,10 @@ export async function chooseSpots(db: Db, a: Access, i: { apartmentId: string; s
     await tx.update(apartments).set({ spotChosenAt: sql`now()`, spotChosenCount: n!.total }).where(eq(apartments.id, apt.id));
     await audit(tx, { actorId: a.user.id, condominiumId: apt.condominiumId, action: "escolher_vaga", resource: "apartamento", resourceId: apt.id, meta: { vaga: names.join(", ") || "sem vaga" } });
 
+    if (names.length) for (const m of await otherHousemates(tx, apt.id, a.user.id)) await notifyUser(tx, m.id, {
+      type: "vaga", title: `${a.user.name} escolheu ${names.length > 1 ? "as vagas" : "a vaga"} ${names.join(", ")} do apto ${apt.number}`,
+      body: "Todos os moradores do apartamento podem usar e liberar.", href: "/app/vagas", dedupeKey: `escolha:${apt.id}:${m.id}:${Date.now()}`,
+    });
     const managers = await tx.selectDistinct({ id: userRoles.userId }).from(userRoles).innerJoin(roles, eq(roles.id, userRoles.roleId))
       .where(or(and(eq(roles.key, "admin_condominio"), eq(userRoles.condominiumId, apt.condominiumId)), and(eq(roles.key, "superadmin"), isNull(userRoles.condominiumId))));
     for (const m of managers) await notifyUser(tx, m.id, {

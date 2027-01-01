@@ -41,6 +41,7 @@ O PDF não está neste repositório. `src/lib/plan.ts` contém somente a posiç�
 
 - É um assistente em tela cheia, uma pergunta por passo: início, piso, vaga (repetidos para cada vaga) e confirmação. Nada é gravado antes de confirmar.
 - A administração define quantas vagas cada apartamento tem: um padrão ao criar o condomínio e exceções em Apartamentos (0 a 10). O morador escolhe todas antes de confirmar. Se o número aumentar depois, ele é chamado a escolher só as que faltam.
+- A vaga é do apartamento: todos os moradores autorizados da unidade veem e podem liberar. Cada liberação é administrada por quem a criou, e os demais são avisados.
 - É única por apartamento e vale na hora. Depois dela, só a administração altera, em Vagas, onde também pode liberar uma nova escolha.
 - A administração é avisada de cada escolha e deve conferir: o sistema não tem como saber se o morador apontou a vaga certa.
 - Só aparecem como livres as vagas de morador, ativas e sem vínculo. Visitante e PCD ficam com a administração. O mapa nunca diz de quem é uma vaga.

@@ -29,6 +29,13 @@
       "when": 1798831573707,
       "tag": "0003_vagas_por_apartamento",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798833039486,
+      "tag": "0004_reiniciar_primeiro_acesso",
+      "breakpoints": true
     }
   ]
 }

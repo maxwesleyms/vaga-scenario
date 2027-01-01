@@ -66,12 +66,12 @@ export async function clearFlow() {
 
 /** "Escolher depois": não insiste na escolha da vaga pelas próximas 12 horas. */
 export async function setChoiceLater() {
-  (await cookies()).set(name("vc_vaga"), "depois", { ...base(), maxAge: 12 * 3600 });
+  (await cookies()).set(name("vc_escolha"), "depois", { ...base(), maxAge: 12 * 3600 });
 }
 export async function clearChoiceLater() {
-  (await cookies()).delete({ name: name("vc_vaga"), ...base() });
+  (await cookies()).delete({ name: name("vc_escolha"), ...base() });
 }
-export const choiceLater = async () => (await cookies()).get(name("vc_vaga"))?.value === "depois";
+export const choiceLater = async () => (await cookies()).get(name("vc_escolha"))?.value === "depois";
 
 export async function clientIp() {
   const h = await headers();

@@ -6,6 +6,7 @@ import { type Access, can, requireCan } from "./access";
 import { audit } from "./audit";
 import { encrypt, hashToken, reservationToken } from "./crypto";
 import { DomainError, ForbiddenError, pgError } from "./errors";
+import { holdsSpot } from "./household";
 import { notifyGuest, notifyUser } from "./notifications";
 
 const TAKEN = "Esta vaga acabou de ser reservada por outra pessoa.";
@@ -46,7 +47,8 @@ export async function reserve(db: Db, i: ReserveInput) {
       if ("releaseId" in i.via) requireCan(i.via.access, "reservas.criar", condo.id);
       if (r.status !== "active" || !spot.active || !condo.active) throw new DomainError("Esta liberação foi cancelada.");
       if (r.endsAt <= new Date()) throw new DomainError("O período desta liberação já terminou.");
-      if (access?.user.id === r.createdBy) throw new DomainError("Esta vaga é sua. Compartilhe o link com quem vai utilizá-la.");
+      const [own] = access ? await tx.select({ id: spots.id }).from(spots).where(and(eq(spots.id, spot.id), holdsSpot(access.user.id))) : [];
+      if (own || access?.user.id === r.createdBy) throw new DomainError("Esta vaga é sua. Compartilhe o link com quem vai utilizá-la.");
       if (condo.rulesVersion !== i.rulesVersion) throw new DomainError("As regras do condomínio mudaram. Recarregue a página e leia novamente.");
       if (condo.requirePlate && !i.plate) throw new DomainError("Informe a placa do veículo.", { plate: "Obrigatória neste condomínio" });
       if (await tx.$count(reservations, and(eq(reservations.releaseId, r.id), inArray(reservations.status, ["pending", "confirmed"])))) throw new DomainError(TAKEN);

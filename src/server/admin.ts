@@ -11,6 +11,7 @@ import { audit } from "./audit";
 import { issueInvite, requestMembership, revokeSessions } from "./auth";
 import { decrypt, hashPassword, randomToken } from "./crypto";
 import { DomainError, ForbiddenError, pgError } from "./errors";
+import { handOverSpots, holdsSpot } from "./household";
 import { notifyGuest, notifyUser } from "./notifications";
 import { adoptApartmentSpots } from "./spot-choice";
 
@@ -145,7 +146,7 @@ export async function saveSpot(db: Db, a: Access, i: SpotInput) {
     if (id) {
       const [old] = await tx.select().from(spots).where(and(eq(spots.id, id), eq(spots.condominiumId, condominiumId))).for("update");
       if (!old) throw new DomainError("Vaga não encontrada.");
-      if ((old.responsibleUserId !== data.responsibleUserId || (old.active && !data.active)) && (await openReleases(tx, id)))
+      if ((old.responsibleUserId !== data.responsibleUserId || old.apartmentId !== data.apartmentId || (old.active && !data.active)) && (await openReleases(tx, id)))
         throw new DomainError("Há liberações abertas nesta vaga. Aguarde o término ou peça o cancelamento ao morador.");
       await tx.update(spots).set(data).where(eq(spots.id, id));
     } else {
@@ -234,6 +235,7 @@ export async function decideMembership(db: Db, a: Access, id: string, approve: b
       await adoptApartmentSpots(tx, m.userId, m.apartmentId);
     }
     else {
+      await handOverSpots(tx, m.userId, m.apartmentId);
       const others = await tx.$count(memberships, and(eq(memberships.userId, m.userId), eq(memberships.condominiumId, m.condominiumId), eq(memberships.status, "active")));
       if (!others) {
         await cancelOpenReleases(tx, m.userId, m.condominiumId);
@@ -419,6 +421,7 @@ export async function anonymizeUser(db: Db, userId: string) {
       await notifyUser(tx, rel!.createdBy, { type: "cancelada", title: "Uma reserva foi cancelada", href: `/app/liberacoes/${r.releaseId}`, dedupeKey: `cancelada:o:${r.id}` });
     }
     await tx.update(reservations).set({ guestName: "Visitante", guestContact: null, plate: null, emailOptIn: false, anonymizedAt: sql`now()` }).where(eq(reservations.userId, userId));
+    for (const m of await tx.select({ id: memberships.apartmentId }).from(memberships).where(eq(memberships.userId, userId))) await handOverSpots(tx, userId, m.id);
     await tx.update(spots).set({ responsibleUserId: null }).where(eq(spots.responsibleUserId, userId));
     await tx.update(memberships).set({ status: "rejected" }).where(eq(memberships.userId, userId));
     await tx.delete(userRoles).where(eq(userRoles.userId, userId));
@@ -437,7 +440,7 @@ export async function exportUserData(db: Db, userId: string) {
   const [u] = await db.select({ nome: users.name, email: users.email, criadoEm: users.createdAt, notificacoesEmail: users.emailNotifications }).from(users).where(eq(users.id, userId));
   const vinculos = await db.select({ condominio: condominiums.name, apartamento: apartments.number, situacao: memberships.status }).from(memberships)
     .innerJoin(condominiums, eq(condominiums.id, memberships.condominiumId)).innerJoin(apartments, eq(apartments.id, memberships.apartmentId)).where(eq(memberships.userId, userId));
-  const vagas = await db.select({ identificador: spots.identifier, condominio: condominiums.name }).from(spots).innerJoin(condominiums, eq(condominiums.id, spots.condominiumId)).where(eq(spots.responsibleUserId, userId));
+  const vagas = await db.select({ identificador: spots.identifier, condominio: condominiums.name }).from(spots).innerJoin(condominiums, eq(condominiums.id, spots.condominiumId)).where(holdsSpot(userId));
   const liberacoes = await db.select({ inicio: releases.startsAt, termino: releases.endsAt, situacao: releases.status, observacoes: releases.notes }).from(releases).where(eq(releases.createdBy, userId));
   const res = await db.select().from(reservations).where(eq(reservations.userId, userId));
   const aceites = await db.select({ tipo: consents.kind, versao: consents.version, concedido: consents.granted, em: consents.createdAt }).from(consents).where(eq(consents.userId, userId));
