@@ -4,6 +4,10 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["@node-rs/argon2", "pg", "nodemailer"],
+  // Endereço antigo: os links já enviados por e-mail e WhatsApp continuam valendo. A rotina agendada não segue redirecionamento.
+  async redirects() {
+    return [{ source: "/:path((?!api/cron/).*)", has: [{ type: "host", value: "vagascenario.onevolt.com.br" }], destination: "https://vagas.onevolt.com.br/:path", permanent: false }];
+  },
   async headers() {
     return [
       {

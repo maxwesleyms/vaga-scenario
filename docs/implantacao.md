@@ -40,7 +40,7 @@ Sem e-mail configurado, cadastro, primeiro acesso e recuperação mostram um avi
 
 Projeto → **Settings** → **Domains** → `vagas.onevolt.com.br`. No DNS de `onevolt.com.br`, crie o CNAME `vagas` apontando para `135044c401ab9963.vercel-dns-017.com.` (se a Vercel exibir outro destino, vale o dela). O HTTPS é emitido sozinho.
 
-Troca de domínio (`vagascenario` → `vagas`), nesta ordem: 1) criar o CNAME; 2) com o endereço novo abrindo, mudar `APP_URL` e publicar de novo; 3) redirecionar o domínio antigo para o novo, para os links já enviados continuarem valendo. Mudar `APP_URL` antes do DNS quebra os links de e-mail e WhatsApp.
+`vagascenario.onevolt.com.br` (endereço antigo) redireciona para o novo por regra em `next.config.ts`; mantenha o domínio no projeto e o CNAME dele enquanto houver links antigos em uso. Em outra troca: crie o DNS, confirme que o endereço abre e só então mude `APP_URL` e publique.
 
 ## 5. Avisos a cada 15 minutos
 
