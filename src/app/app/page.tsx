@@ -36,7 +36,7 @@ export default async function Page({ searchParams }: PageProps<"/app">) {
       {waiting.length > 0 && <Notice>Seu vínculo com {waiting.map((w) => `${w.block}, apto ${w.number} (${w.condominium})`).join("; ")} aguarda autorização da administração.</Notice>}
       {ask.length > 0 && <Notice>Há {ask.length === 1 ? "um pedido" : `${ask.length} pedidos`} de utilização esperando sua resposta. <Link className="link" href={`/app/liberacoes/${ask[0]!.release.id}`}>Responder</Link></Notice>}
       {ratings.some((r) => r.state === "open") && <Notice>Uma utilização terminou. <Link className="link" href="/app/avaliacoes">Avaliar a experiência</Link></Notice>}
-      {!condo ? <Empty title={waiting.length ? "Quase lá" : "Você ainda não participa de um condomínio"}>{waiting.length ? "Avisaremos por aqui quando seu acesso for autorizado." : canAnywhere(a, "admin.acessar") ? <Link className="link" href="/admin">Abrir o painel administrativo</Link> : <Link className="link" href="/app/conta">Pedir vínculo com uma unidade</Link>}</Empty> : (
+      {!condo ? <Empty title={waiting.length ? "Quase lá" : "Você ainda não participa de um condomínio"}>{waiting.length ? "Avisaremos por aqui quando seu acesso for autorizado." : canAnywhere(a, "admin.acessar") ? <Link className="link" href="/admin">Abrir o painel administrativo</Link> : <Link className="link" href="/app/conta/unidade">Pedir vínculo com uma unidade</Link>}</Empty> : (
         <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
           <section className="card">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h2>Garagem agora</h2>

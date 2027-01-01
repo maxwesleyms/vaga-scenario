@@ -504,6 +504,32 @@ test("morador da mesma unidade altera a liberação do outro, e um vizinho a res
   // Com reserva, só as orientações mudam.
   await joao.getByRole("link", { name: "Alterar" }).click();
   await expect(joao.getByText(/Alguém já reservou/)).toBeVisible();
+
+  // Pedir vínculo com outra unidade: uma pergunta por tela.
+  const extra = new Pool({ connectionString: E2E_DB });
+  await extra.query("with b as (insert into blocks (condominium_id, name) select id, 'Anexo' from condominiums returning id, condominium_id) insert into apartments (condominium_id, block_id, number) select condominium_id, id, '11' from b");
+  await extra.end();
+  await lia.goto("/app/conta");
+  await lia.getByRole("link", { name: "Pedir vínculo com outra unidade" }).click();
+  await expect(lia.getByRole("heading", { name: "Qual é o bloco?" })).toBeVisible();
+  await next(lia);
+  await expect(lia.getByRole("alert").filter({ hasText: "Escolha o bloco" })).toBeVisible();
+  await lia.locator("label", { hasText: "Anexo" }).click();
+  await healthy(lia);
+  await next(lia);
+  await lia.getByLabel("Número do apartamento").fill("99");
+  await next(lia);
+  await expect(lia.getByRole("heading", { name: "Está tudo certo?" })).toBeVisible();
+  await healthy(lia);
+  await next(lia, "Enviar pedido");
+  await expect(lia.getByRole("heading", { name: "Qual é o apartamento?" })).toBeVisible();
+  await expect(lia.getByRole("alert").filter({ hasText: "não localizado" })).toBeVisible();
+  await lia.getByLabel("Número do apartamento").fill("11");
+  await healthy(lia);
+  await next(lia);
+  await next(lia, "Enviar pedido");
+  await expect(lia.getByText("Pedido enviado.")).toBeVisible();
+  await expect(lia.locator("li", { hasText: "Anexo, apto 11" })).toContainText("Aguardando");
   await Promise.all([joao, lia].map((p) => p.context().close()));
 });
 

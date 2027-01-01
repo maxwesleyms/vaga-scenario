@@ -164,7 +164,7 @@ export async function addUnitAction(_: ActionState, form: FormData): S {
     await rateLimit(db, "unidade", a.user.id, 10, 3600);
     const apt = await auth.findApartment(db, d.condominiumId, d.blockId, d.apartment);
     await admin.addMembership(db, a.user.id, apt.id, apt.condominiumId); refresh();
-    return { message: "Pedido enviado à administração." };
+    return { redirect: "/app/conta?unidade=ok" };
   });
 }
 export async function revokeSessionAction(_: ActionState, form: FormData): S {
