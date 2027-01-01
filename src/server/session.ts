@@ -64,6 +64,12 @@ export async function clearFlow() {
   (await cookies()).delete({ name: name("vc_flow"), ...base() });
 }
 
+/** "Escolher depois": não insiste na escolha da vaga pelas próximas 12 horas. */
+export async function setChoiceLater() {
+  (await cookies()).set(name("vc_vaga"), "depois", { ...base(), maxAge: 12 * 3600 });
+}
+export const choiceLater = async () => (await cookies()).get(name("vc_vaga"))?.value === "depois";
+
 export async function clientIp() {
   const h = await headers();
   // Na Vercel, x-real-ip é definido pela borda e não pode ser forjado pelo cliente.

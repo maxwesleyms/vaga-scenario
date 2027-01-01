@@ -11,6 +11,7 @@ import { background } from "@/server/background";
 import { dispatchEmails } from "@/server/notifications";
 import { actionUser } from "@/server/session";
 import { setSetting } from "@/server/settings";
+import { reopenChoice } from "@/server/spot-choice";
 
 // Cada serviço em server/admin.ts valida a permissão no condomínio do registro.
 type S = Promise<ActionState>;
@@ -51,7 +52,15 @@ export async function saveSpotAction(_: ActionState, form: FormData): S {
   return run(z.object({
     id: v.optionalUuid, condominiumId: v.uuid, blockId: v.optionalUuid, identifier: v.shortText("o identificador", 20), location: z.string().trim().max(120).default(""),
     size: z.enum(["P", "M", "G", ""]).default("").transform((s) => s || null), kind: z.enum(["resident", "visitor", "accessible"]), active: v.checkbox, responsibleUserId: v.optionalUuid, notes: v.notes,
+    floor: int(-5, 50), apartment: z.string().trim().max(80).default(""),
   }), form, async (d) => { await admin.saveSpot(db, await actionUser(), d); return done("Vaga salva."); });
+}
+export async function addSpotsAction(_: ActionState, form: FormData): S {
+  return run(z.object({ condominiumId: v.uuid, numbers: z.string().trim().min(1, "Informe os números").max(5000), prefix: z.string().trim().max(8).default(""), floor: int(-5, 50) }), form,
+    async (d) => done(`${await admin.addSpots(db, await actionUser(), d)} vaga(s) cadastrada(s).`));
+}
+export async function reopenChoiceAction(_: ActionState, form: FormData): S {
+  return run(byId, form, async (d) => { await reopenChoice(db, await actionUser(), d.id); return done("O morador poderá escolher a vaga novamente."); });
 }
 export async function importPlanAction(_: ActionState, form: FormData): S {
   return run(byId, form, async (d) => done(`${await admin.importPlan(db, await actionUser(), d.id)} vaga(s) importada(s) da planta.`));

@@ -15,7 +15,7 @@ export async function garageMap(condominiumId: string, userId?: string): Promise
     db.select().from(reservations).where(and(eq(reservations.condominiumId, condominiumId), inArray(reservations.status, ["pending", "confirmed"]), gt(reservations.endsAt, now))),
   ]);
   return list.map((s) => ({
-    id: s.id, identifier: s.identifier, plan: s.plan, mine: Boolean(userId && s.responsibleUserId === userId),
+    id: s.id, identifier: s.identifier, floor: s.floor, plan: s.plan, mine: Boolean(userId && s.responsibleUserId === userId),
     status: spotStatus(s.active, rel.filter((r) => r.spotId === s.id), res.filter((r) => r.spotId === s.id), now),
   }));
 }
@@ -66,7 +66,8 @@ export const myReservations = (userId: string) =>
     .where(eq(reservations.userId, userId)).orderBy(desc(reservations.startsAt)).limit(100);
 
 export const mySpots = (userId: string) =>
-  db.select({ spot: spots, condo: condominiums }).from(spots).innerJoin(condominiums, eq(condominiums.id, spots.condominiumId)).where(eq(spots.responsibleUserId, userId)).orderBy(spots.identifier);
+  db.select({ spot: spots, condo: condominiums, unit: { number: apartments.number, block: blocks.name } }).from(spots).innerJoin(condominiums, eq(condominiums.id, spots.condominiumId))
+    .leftJoin(apartments, eq(apartments.id, spots.apartmentId)).leftJoin(blocks, eq(blocks.id, apartments.blockId)).where(eq(spots.responsibleUserId, userId)).orderBy(spots.identifier);
 
 /** Avaliações recebidas: sem identificar quem escreveu. */
 export const receivedRatings = (userId: string) =>

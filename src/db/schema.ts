@@ -44,6 +44,8 @@ export const apartments = pgTable("apartments", {
   condominiumId: uuid("condominium_id").notNull(),
   blockId: uuid("block_id").notNull(),
   number: text("number").notNull(),
+  // Escolha única da vaga pelo morador; preenchido, só a administração altera.
+  spotChosenAt: at("spot_chosen_at"),
   createdAt: createdAt(),
 }, (t) => [
   unique("apartments_number_uq").on(t.blockId, t.number),
@@ -158,6 +160,9 @@ export const spots = pgTable("spots", {
   blockId: uuid("block_id"),
   identifier: text("identifier").notNull(),
   location: text("location").notNull().default(""),
+  // 0 = térreo; 1, 2… = andares acima; negativos = subsolos.
+  floor: smallint("floor").notNull().default(0),
+  apartmentId: uuid("apartment_id"),
   size: text("size", { enum: ["P", "M", "G"] }),
   kind: text("kind", { enum: ["resident", "visitor", "accessible"] }).notNull().default("resident"),
   active: boolean("active").notNull().default(true),
@@ -169,6 +174,8 @@ export const spots = pgTable("spots", {
   unique("spots_identifier_uq").on(t.condominiumId, t.identifier),
   unique("spots_tenant_uq").on(t.id, t.condominiumId),
   index("spots_responsible_idx").on(t.responsibleUserId),
+  index("spots_apartment_idx").on(t.apartmentId),
+  foreignKey({ columns: [t.apartmentId, t.condominiumId], foreignColumns: [apartments.id, apartments.condominiumId] }),
   foreignKey({ columns: [t.blockId, t.condominiumId], foreignColumns: [blocks.id, blocks.condominiumId] }),
 ]);
 

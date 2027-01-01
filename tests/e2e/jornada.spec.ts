@@ -107,17 +107,43 @@ test("morador se cadastra, confirma o e-mail e aguarda autorização", async () 
   await expect(resident).toHaveURL(/\/app\?negado=1/);
 });
 
-test("administração autoriza o morador e vincula a vaga pedida", async () => {
+test("administração cadastra as vagas do segundo andar", async () => {
+  await root.goto("/admin/vagas");
+  await root.locator("summary", { hasText: "Cadastrar várias vagas de um andar" }).click();
+  await root.getByLabel("Números das vagas").fill("64-90");
+  await root.getByRole("button", { name: "Cadastrar vagas do andar" }).click();
+  await expect(root.getByText("27 vaga(s) cadastrada(s).")).toBeVisible();
+  await healthy(root);
+});
+
+test("no primeiro acesso o morador autorizado escolhe a vaga, uma única vez", async () => {
   await root.goto("/admin/usuarios");
   await root.getByRole("button", { name: "Autorizar", exact: true }).first().click();
   await expect(root.getByText("Aguardando autorização")).toHaveCount(0);
+  await resident.goto("/app");
+  await expect(resident).toHaveURL(/\/app\/minha-vaga/);
+  await healthy(resident);
+  await resident.getByRole("button", { name: "Escolher depois" }).click();
+  await expect(resident.getByText("Falta indicar a vaga do seu apartamento.")).toBeVisible();
+  await resident.getByRole("link", { name: "Escolher no mapa" }).click();
+  await resident.getByRole("button", { name: "2º andar" }).click();
+  await expect(resident.getByText("Disposição ilustrativa")).toBeVisible();
+  await resident.getByLabel("Ou escolha pelo número").selectOption({ label: "G-070" });
+  await expect(resident.getByText("Vaga G-070", { exact: true })).toBeVisible();
+  await resident.getByLabel("Ou escolha pelo número").selectOption({ label: "G-025" });
+  await expect(resident.getByRole("button", { name: "Térreo" })).toHaveAttribute("aria-pressed", "true");
+  await resident.getByRole("button", { name: "Confirmar minha vaga" }).click();
+  await expect(resident.getByText("Confirme para continuar")).toBeVisible();
+  await resident.getByLabel(/Confirmo que a vaga G-025 é do Apto 101/).check();
+  await healthy(resident);
+  await resident.getByRole("button", { name: "Confirmar minha vaga" }).click();
+  await expect(resident.getByText("sua vaga está ligada ao seu apartamento")).toBeVisible();
+  await resident.goto("/app/minha-vaga");
+  await expect(resident).toHaveURL(/\/app$/);
   await resident.goto("/app/vagas");
-  await resident.getByLabel("Identificador da vaga").fill("g-025");
-  await resident.getByRole("button", { name: "Enviar pedido" }).click();
-  await expect(resident.getByText("Pedido enviado à administração.")).toBeVisible();
+  await expect(resident.getByText("Torre, apto 101")).toBeVisible();
   await root.goto("/admin/vagas");
-  await root.getByRole("button", { name: "Aprovar" }).click();
-  await expect(root.getByText("Pedidos de vínculo")).toHaveCount(0);
+  await expect(root.locator("summary", { hasText: "Torre, 101. Marina Prado" })).toBeVisible();
   await healthy(root);
 });
 

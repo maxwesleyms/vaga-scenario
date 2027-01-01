@@ -4,7 +4,7 @@ import type { SpotPlan } from "@/db/schema";
  * Pavimento térreo do Scenario Campolim, transcrito da folha 102 (R03, 03/04/2020).
  * Coordenadas em metros; origem no canto superior esquerdo da garagem.
  * O 1º pavimento de estacionamento existe na tabela de níveis, mas a planta dele
- * não foi fornecida — essas vagas devem ser cadastradas pela administração.
+ * não foi fornecida — essas vagas devem ser cadastradas pela administração, por andar.
  */
 export type PlanSpot = { identifier: string; size: "P" | "M" | "G" | null; kind: "resident" | "visitor" | "accessible"; location: string; plan: SpotPlan };
 
@@ -42,15 +42,22 @@ export const PLAN_ROOF: SpotPlan = { x: m(1350 - X0), y: 0, w: m(1877 - 1350), h
 export const PLAN_PILLARS = [1350, 1611, 1877].flatMap((x) => [104, 502, 789, 1198, 1328, 1725].map((y) => ({ x: m(x - X0), y: m(y - Y0) })));
 export const PLAN_BOUNDS: SpotPlan = { x: -7, y: -0.6, w: 54, h: 46 };
 
-export type MapSpot = { id: string; identifier: string; plan: SpotPlan | null; status: import("./status").SpotStatus; mine?: boolean };
+export type MapSpot = { id: string; identifier: string; floor?: number; plan: SpotPlan | null; status: import("./status").SpotStatus; mine?: boolean };
 
-/** Vagas sem posição em planta são dispostas em fileiras de 10, com corredor entre pares. */
-export function layoutSpots<T extends { plan: SpotPlan | null }>(spots: T[]): (T & { plan: SpotPlan })[] {
+export const floorLabel = (n: number) => (n === 0 ? "Térreo" : n > 0 ? `${n}º andar` : `${-n}º subsolo`);
+export const floorsOf = (spots: { floor?: number }[]) => [...new Set(spots.map((s) => s.floor ?? 0))].sort((a, b) => a - b);
+
+/**
+ * Posiciona as vagas de um andar. As que não têm posição em planta recebem uma disposição
+ * ILUSTRATIVA: no edifício garagem, sobre a projeção do térreo (`overGarage`), ou em fileiras de 10.
+ */
+export function layoutSpots<T extends { plan: SpotPlan | null }>(spots: T[], overGarage = false): (T & { plan: SpotPlan })[] {
   const placed = spots.filter((s): s is T & { plan: SpotPlan } => Boolean(s.plan));
-  const top = placed.length ? PLAN_BOUNDS.y + PLAN_BOUNDS.h + 4 : 0;
+  const cols = overGarage ? Math.max(6, Math.ceil(spots.length / 6)) : 10, x0 = overGarage ? PLAN_ROOF.x + 0.3 : 0;
+  const top = placed.length ? PLAN_BOUNDS.y + PLAN_BOUNDS.h + 4 : 0.2;
   const loose = spots.filter((s) => !s.plan).map((s, i) => {
-    const r = Math.floor(i / 10);
-    return { ...s, plan: { x: (i % 10) * 2.5, y: top + r * 5 + Math.ceil(r / 2) * 5.5, w: 2.3, h: 4.75 } };
+    const r = Math.floor(i / cols);
+    return { ...s, plan: { x: x0 + (i % cols) * 2.35, y: top + r * 4.85 + Math.ceil(r / 2) * 5.4, w: 2.3, h: 4.75 } };
   });
   return [...placed, ...loose];
 }

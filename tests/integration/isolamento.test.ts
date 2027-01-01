@@ -12,7 +12,7 @@ type C = Awaited<ReturnType<typeof makeCondo>>;
 let a: C, b: C, root: C["owner"];
 const FORBIDDEN = /permissão/;
 beforeAll(async () => { await resetDb(); a = await makeCondo("Alfa"); b = await makeCondo("Beta"); root = await access((await makeUser("superadmin")).id); });
-const spotInput = (c: C, over = {}) => ({ id: null, condominiumId: c.condo.id, blockId: c.block.id, identifier: `X-${Math.random()}`.slice(0, 12), location: "", size: null, kind: "resident" as const, active: true, responsibleUserId: null, notes: "", ...over });
+const spotInput = (c: C, over = {}) => ({ id: null, condominiumId: c.condo.id, blockId: c.block.id, identifier: `X-${Math.random()}`.slice(0, 12), location: "", size: null, kind: "resident" as const, active: true, responsibleUserId: null, notes: "", floor: 0, apartment: "", ...over });
 
 describe("isolamento entre condomínios", () => {
   it("o filtro de escopo só devolve registros do próprio condomínio", async () => {
@@ -85,10 +85,9 @@ describe("gestão e LGPD", () => {
     expect(await admin.importPlan(db, b.manager, b.condo.id)).toBe(0);
   });
   it("vincula vaga após pedido do morador", async () => {
-    await admin.claimSpot(db, b.neighbor, b.condo.id, "g-030");
-    await expect(admin.claimSpot(db, b.neighbor, b.condo.id, "G-030")).rejects.toThrow(/já pediu/);
     const { spotClaims } = await import("@/db/schema");
-    const [cl] = await db.select().from(spotClaims);
+    const [s] = await db.select().from(spots).where(and(eq(spots.condominiumId, b.condo.id), eq(spots.identifier, "G-030")));
+    const [cl] = await db.insert(spotClaims).values({ condominiumId: b.condo.id, spotId: s!.id, userId: b.neighbor.user.id }).returning();
     await expect(admin.decideClaim(db, a.manager, cl!.id, true)).rejects.toThrow(FORBIDDEN);
     await admin.decideClaim(db, b.manager, cl!.id, true);
     expect(await db.$count(spots, eq(spots.responsibleUserId, b.neighbor.user.id))).toBe(1);

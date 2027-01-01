@@ -5,19 +5,18 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { type MapSpot, PLAN_PILLARS, PLAN_TOWER } from "@/lib/plan";
+import { PLAN_PILLARS, PLAN_TOWER } from "@/lib/plan";
 import type { SpotStatus } from "@/lib/status";
+import type { Bounds, Placed } from "./floor-plan";
 
-type Placed = MapSpot & { plan: NonNullable<MapSpot["plan"]> };
-type Bounds = { x: number; y: number; w: number; h: number };
-const PAINT = {
+export const PAINT = {
   light: { ground: "#dfe7e7", lane: "#d3dddd", line: "#ffffff", text: "#33464b", tower: "#f7fafa", edge: "#7d9296", available: "#2fae66", busy: "#d9575d", upcoming: "#e0a52c", reserved: "#4c7fe6", inactive: "#a7b2b5" },
   dark: { ground: "#152124", lane: "#1a282c", line: "#5d7378", text: "#cfe0e2", tower: "#22343a", edge: "#5fd0db", available: "#2f9e60", busy: "#b1454b", upcoming: "#c48d20", reserved: "#3f6ccb", inactive: "#4d5b5f" },
 };
 const CARS = ["#f2f4f4", "#33464b", "#9aa9ac", "#0b6f7a", "#6d7b7f"];
 
 /** O piso inteiro é uma única textura desenhada em canvas: faixas, cores de estado e números. */
-function useFloor(spots: Placed[], b: Bounds, dark: boolean, hasPlan: boolean) {
+export function useFloor(spots: Placed[], b: Bounds, dark: boolean, hasPlan: boolean) {
   const texture = useMemo(() => {
     const k = Math.min(40, 2048 / Math.max(b.w, b.h));
     const c = document.createElement("canvas");
@@ -41,7 +40,7 @@ function useFloor(spots: Placed[], b: Bounds, dark: boolean, hasPlan: boolean) {
   return texture;
 }
 
-function carGeometry() {
+export function carGeometry() {
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, taper = 1) => {
     const g = new THREE.BoxGeometry(w, h, d), pos = g.attributes.position!;
     for (let i = 0; i < pos.count; i++) if (pos.getY(i) > 0) { pos.setX(i, pos.getX(i) * taper); pos.setZ(i, pos.getZ(i) * taper); }

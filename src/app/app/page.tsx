@@ -8,11 +8,17 @@ import { Empty, Notice, PageHead } from "@/components/ui";
 import { RESIDENT_STEPS } from "@/lib/tutorial-steps";
 import { canAnywhere } from "@/server/access";
 import { garageMap, myCondominiums, myReleases, myUnits, pendingRatings, tutorialDone } from "@/server/queries";
-import { requireUser } from "@/server/session";
+import { db } from "@/db";
+import { choiceLater, requireUser } from "@/server/session";
+import { pendingChoices } from "@/server/spot-choice";
+import { redirect } from "next/navigation";
 
 export const metadata = { title: "Início" };
 export default async function Page({ searchParams }: PageProps<"/app">) {
   const a = await requireUser(), q = await searchParams, id = a.user.id;
+  // Primeiro acesso: antes do painel, o morador aponta a vaga do apartamento.
+  const choose = (await pendingChoices(db, id)).length > 0;
+  if (choose && !(await choiceLater())) redirect("/app/minha-vaga");
   const [condos, units, open, ratings, done] = await Promise.all([myCondominiums(a), myUnits(id), myReleases(id, true), pendingRatings(id), tutorialDone(id, "morador")]);
   const condo = condos.find((c) => c.id === q.condominio) ?? condos[0];
   const map = condo ? await garageMap(condo.id, id) : [];
@@ -21,8 +27,10 @@ export default async function Page({ searchParams }: PageProps<"/app">) {
   const ask = open.filter((o) => o.reservation?.status === "pending");
   return (
     <div data-tour="painel">
-      <PageHead title={`Olá, ${a.user.name.split(" ")[0]}`} action={<div className="flex flex-wrap gap-3">{canRelease && <Tutorial profile="morador" steps={RESIDENT_STEPS} done={done} onFinish={finishTutorialAction} />}{canRelease && <Link href="/app/vagas/liberar" className="btn btn-primary" data-tour="liberar"><KeyRound size={18} aria-hidden />Liberar vaga</Link>}</div>} />
+      <PageHead title={`Olá, ${a.user.name.split(" ")[0]}`} action={<div className="flex flex-wrap gap-3">{canRelease && <Tutorial profile="morador" steps={RESIDENT_STEPS} done={done || choose} onFinish={finishTutorialAction} />}{canRelease && <Link href="/app/vagas/liberar" className="btn btn-primary" data-tour="liberar"><KeyRound size={18} aria-hidden />Liberar vaga</Link>}</div>} />
       {q.negado && <Notice tone="bad">Você não tem permissão para abrir aquela página.</Notice>}
+      {q.vaga === "ok" && !choose && <Notice>Pronto, sua vaga está ligada ao seu apartamento. Para mudar, fale com a administração.</Notice>}
+      {choose && <Notice>Falta indicar a vaga do seu apartamento. <Link className="link" href="/app/minha-vaga">Escolher no mapa</Link></Notice>}
       {waiting.length > 0 && <Notice>Seu vínculo com {waiting.map((w) => `${w.block}, apto ${w.number} (${w.condominium})`).join("; ")} aguarda autorização da administração.</Notice>}
       {ask.length > 0 && <Notice>Há {ask.length === 1 ? "um pedido" : `${ask.length} pedidos`} de utilização esperando sua resposta. <Link className="link" href={`/app/liberacoes/${ask[0]!.release.id}`}>Responder</Link></Notice>}
       {ratings.some((r) => r.state === "open") && <Notice>Uma utilização terminou. <Link className="link" href="/app/avaliacoes">Avaliar a experiência</Link></Notice>}

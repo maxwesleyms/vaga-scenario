@@ -15,6 +15,13 @@
       "when": 1798743985180,
       "tag": "0001_protecoes",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798829106933,
+      "tag": "0002_escolha_da_vaga",
+      "breakpoints": true
     }
   ]
 }

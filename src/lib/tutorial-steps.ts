@@ -2,7 +2,7 @@ import type { Step } from "@/components/tutorial";
 
 export const RESIDENT_STEPS: Step[] = [
   { target: "painel", title: "Painel principal", text: "Aqui você vê o que está acontecendo com suas vagas e reservas." },
-  { target: "vagas", title: "Suas vagas", text: "Em Minhas vagas ficam as vagas autorizadas para você. Falta alguma? Peça o vínculo à administração por lá." },
+  { target: "vagas", title: "Suas vagas", text: "Em Minhas vagas fica a vaga do seu apartamento. Só a administração pode alterar esse vínculo." },
   { target: "liberar", title: "Liberar uma vaga", text: "Quando não for usar a vaga, toque aqui para oferecê-la por um período." },
   { target: "liberar", title: "Escolha os horários", text: "Você informa data e hora de início e de término. O sistema confere as regras do condomínio." },
   { target: "liberar", title: "Compartilhe pelo WhatsApp", text: "Depois de liberar, um link exclusivo é criado. Envie para quem vai usar a vaga." },
@@ -22,5 +22,5 @@ export const VISITOR_STEPS: Step[] = [
 export const ADMIN_STEPS: Step[] = [
   { target: "painel", title: "Indicadores", text: "Um resumo do que acontece nos condomínios que você administra." },
   { target: "menu", title: "Seções", text: "Cadastre blocos, apartamentos e vagas, e depois autorize os moradores." },
-  { target: "pendencias", title: "Pendências", text: "Pedidos de moradores e de vínculo com vagas aguardando sua resposta." },
+  { target: "pendencias", title: "Pendências", text: "Pedidos de moradores aguardando sua resposta. Confira também as vagas que eles escolheram." },
 ];

@@ -16,7 +16,7 @@
 ## Fluxo principal
 
 1. O morador se cadastra, confirma o código do e-mail e informa apartamento e vaga.
-2. A administração autoriza o vínculo.
+2. A administração autoriza o vínculo. No primeiro acesso, o morador aponta no mapa 3D (ou pelo número) a vaga do apartamento.
 3. O morador libera a vaga e envia o link pelo WhatsApp.
 4. O visitante confere, aceita as regras e confirma.
 5. Ambos são avisados do início e do término e podem se avaliar uma vez.
@@ -33,3 +33,12 @@
 - A planta do primeiro pavimento de garagem, citado apenas na tabela de níveis. Essas vagas entram manualmente e não aparecem no 3D.
 
 O PDF não está neste repositório. `src/lib/plan.ts` contém somente a posição e o número das vagas.
+
+## Escolha da vaga no primeiro acesso
+
+- É única por apartamento e vale na hora. Depois dela, só a administração altera, em Vagas, onde também pode liberar uma nova escolha.
+- A administração é avisada de cada escolha e deve conferir: o sistema não tem como saber se o morador apontou a vaga certa.
+- Só aparecem como livres as vagas de morador, ativas e sem vínculo. Visitante e PCD ficam com a administração. O mapa nunca diz de quem é uma vaga.
+- "Escolher depois" adia por 12 horas. "Não tem vaga" também conta como escolha.
+- Se a administração já ligou uma vaga ao apartamento, a pergunta não aparece.
+- Andares acima do térreo: a planta não foi fornecida. As vagas são cadastradas por andar, em lote, e a disposição no mapa é ilustrativa e identificada como tal. A altura do apartamento na torre também é ilustrativa.

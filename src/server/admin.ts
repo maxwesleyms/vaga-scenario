@@ -5,13 +5,14 @@ import {
   rolePermissions, roles, sessions, spotClaims, spots, userRoles, users,
 } from "@/db/schema";
 import { GLOBAL_ONLY, isPermission, type Permission } from "@/lib/permissions";
-import { PLAN_SPOTS } from "@/lib/plan";
+import { floorLabel, PLAN_SPOTS } from "@/lib/plan";
 import { type Access, can, requireCan } from "./access";
 import { audit } from "./audit";
 import { issueInvite, requestMembership, revokeSessions } from "./auth";
 import { decrypt, hashPassword, randomToken } from "./crypto";
 import { DomainError, ForbiddenError, pgError } from "./errors";
 import { notifyGuest, notifyUser } from "./notifications";
+import { adoptApartmentSpots } from "./spot-choice";
 
 async function friendly<T>(duplicate: string, fn: () => Promise<T>): Promise<T> {
   try { return await fn(); } catch (e) {
@@ -69,7 +70,8 @@ export async function saveBlock(db: Db, a: Access, i: { id: string | null; condo
 }
 
 /** Aceita "101, 102" e intervalos "101-108". */
-export function parseApartments(raw: string) {
+export const parseApartments = (raw: string) => parseNumbers(raw, "apartamentos");
+function parseNumbers(raw: string, what: string) {
   const out = new Set<string>();
   for (const part of raw.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean)) {
     const r = /^(\d{1,5})\s*-\s*(\d{1,5})$/.exec(part);
@@ -79,7 +81,7 @@ export function parseApartments(raw: string) {
       for (let n = from; n <= to; n++) out.add(String(n));
     } else out.add(part.slice(0, 20));
   }
-  if (!out.size || out.size > 1000) throw new DomainError("Informe de 1 a 1000 apartamentos.", { numbers: "Informe os números" });
+  if (!out.size || out.size > 1000) throw new DomainError(`Informe de 1 a 1000 ${what}.`, { numbers: "Informe os números" });
   return [...out];
 }
 
@@ -104,7 +106,9 @@ export async function removeStructure(db: Db, a: Access, kind: "bloco" | "aparta
 
 export type SpotInput = {
   id: string | null; condominiumId: string; blockId: string | null; identifier: string; location: string; size: "P" | "M" | "G" | null;
-  kind: "resident" | "visitor" | "accessible"; active: boolean; responsibleUserId: string | null; notes: string;
+  kind: "resident" | "visitor" | "accessible"; active: boolean; responsibleUserId: string | null; notes: string; floor: number;
+  /** Texto "Bloco, número", como aparece na lista. */
+  apartment: string;
 };
 
 async function assertResident(tx: Tx, userId: string, condominiumId: string) {
@@ -117,9 +121,16 @@ const openReleases = (tx: Tx, spotId: string) =>
 
 export async function saveSpot(db: Db, a: Access, i: SpotInput) {
   requireCan(a, "vagas.editar", i.condominiumId);
-  const { id, condominiumId, ...data } = i;
+  const { id, condominiumId, apartment, ...rest } = i;
   return friendly("Já existe uma vaga com este identificador.", () => db.transaction(async (tx) => {
+    const data = { ...rest, location: rest.location || (rest.floor ? floorLabel(rest.floor) : ""), apartmentId: await apartmentByLabel(tx, condominiumId, apartment) };
     if (data.responsibleUserId) await assertResident(tx, data.responsibleUserId, condominiumId);
+    // Vaga ligada a um apartamento sem responsável informado: assume o morador autorizado há mais tempo.
+    if (data.apartmentId && !data.responsibleUserId) {
+      const [m] = await tx.select({ id: memberships.userId }).from(memberships).innerJoin(users, eq(users.id, memberships.userId))
+        .where(and(eq(memberships.apartmentId, data.apartmentId), eq(memberships.status, "active"), eq(users.status, "active"))).orderBy(memberships.createdAt).limit(1);
+      data.responsibleUserId = m?.id ?? null;
+    }
     let spotId = id;
     if (id) {
       const [old] = await tx.select().from(spots).where(and(eq(spots.id, id), eq(spots.condominiumId, condominiumId))).for("update");
@@ -136,6 +147,26 @@ export async function saveSpot(db: Db, a: Access, i: SpotInput) {
   }));
 }
 
+async function apartmentByLabel(tx: Tx, condominiumId: string, label: string) {
+  if (!label) return null;
+  const [found] = await tx.select({ id: apartments.id }).from(apartments).innerJoin(blocks, eq(blocks.id, apartments.blockId))
+    .where(and(eq(apartments.condominiumId, condominiumId), sql`lower(${blocks.name} || ', ' || ${apartments.number}) = lower(${label})`));
+  if (!found) throw new DomainError("Apartamento não localizado.", { apartment: "Escolha um apartamento da lista" });
+  return found.id;
+}
+
+/** Cadastra em lote as vagas de um andar, por exemplo "64-120" com prefixo "G-". */
+export async function addSpots(db: Db, a: Access, i: { condominiumId: string; numbers: string; prefix: string; floor: number }) {
+  requireCan(a, "vagas.editar", i.condominiumId);
+  const values = parseNumbers(i.numbers, "vagas").map((n) => ({
+    condominiumId: i.condominiumId, floor: i.floor, location: floorLabel(i.floor),
+    identifier: (i.prefix + (/^\d+$/.test(n) ? n.padStart(3, "0") : n)).slice(0, 20),
+  }));
+  const rows = await db.insert(spots).values(values).onConflictDoNothing().returning({ id: spots.id });
+  await audit(db, { actorId: a.user.id, condominiumId: i.condominiumId, action: "criar", resource: "vaga", meta: { quantidade: rows.length, andar: i.floor } });
+  return rows.length;
+}
+
 export async function importPlan(db: Db, a: Access, condominiumId: string) {
   requireCan(a, "vagas.editar", condominiumId);
   const rows = await db.insert(spots).values(PLAN_SPOTS.map((s) => ({ ...s, condominiumId }))).onConflictDoNothing().returning({ id: spots.id });
@@ -143,14 +174,7 @@ export async function importPlan(db: Db, a: Access, condominiumId: string) {
   return rows.length;
 }
 
-export async function claimSpot(db: Db, a: Access, condominiumId: string, identifier: string) {
-  requireCan(a, "liberacoes.criar", condominiumId);
-  const [s] = await db.select().from(spots).where(and(eq(spots.condominiumId, condominiumId), eq(sql`upper(${spots.identifier})`, identifier.toUpperCase()), eq(spots.active, true)));
-  if (!s) throw new DomainError("Vaga não localizada neste condomínio.", { identifier: "Confira o identificador" });
-  if (s.responsibleUserId === a.user.id) throw new DomainError("Esta vaga já é sua.");
-  await friendly("Você já pediu esta vaga. Aguarde a administração.", () => db.insert(spotClaims).values({ condominiumId, spotId: s.id, userId: a.user.id }));
-}
-
+/** Pedidos feitos antes da escolha pelo mapa: continuam podendo ser respondidos. */
 export async function decideClaim(db: Db, a: Access, id: string, approve: boolean) {
   await db.transaction(async (tx) => {
     const [c] = await tx.select().from(spotClaims).where(eq(spotClaims.id, id)).for("update");
@@ -161,7 +185,9 @@ export async function decideClaim(db: Db, a: Access, id: string, approve: boolea
     if (approve) {
       await assertResident(tx, c.userId, c.condominiumId);
       if (await openReleases(tx, c.spotId)) throw new DomainError("Há liberações abertas nesta vaga pelo responsável atual.");
-      await tx.update(spots).set({ responsibleUserId: c.userId }).where(eq(spots.id, c.spotId));
+      const units = await tx.select({ id: memberships.apartmentId }).from(memberships)
+        .where(and(eq(memberships.userId, c.userId), eq(memberships.condominiumId, c.condominiumId), eq(memberships.status, "active")));
+      await tx.update(spots).set({ responsibleUserId: c.userId, apartmentId: units.length === 1 ? units[0]!.id : null }).where(eq(spots.id, c.spotId));
     }
     await tx.update(spotClaims).set({ status: approve ? "approved" : "rejected" }).where(eq(spotClaims.id, id));
     await notifyUser(tx, c.userId, { type: "vaga", title: approve ? `Vaga ${s!.identifier} vinculada a você` : `Pedido da vaga ${s!.identifier} não aprovado`, href: "/app/vagas", dedupeKey: `claim:${id}` });
@@ -188,7 +214,10 @@ export async function decideMembership(db: Db, a: Access, id: string, approve: b
     requireCan(a, "usuarios.autorizar", m.condominiumId);
     const [role] = await tx.select().from(roles).where(eq(roles.key, "morador"));
     await tx.update(memberships).set({ status: approve ? "active" : "rejected", decidedBy: a.user.id, decidedAt: sql`now()` }).where(eq(memberships.id, id));
-    if (approve) await tx.insert(userRoles).values({ userId: m.userId, roleId: role!.id, condominiumId: m.condominiumId }).onConflictDoNothing();
+    if (approve) {
+      await tx.insert(userRoles).values({ userId: m.userId, roleId: role!.id, condominiumId: m.condominiumId }).onConflictDoNothing();
+      await adoptApartmentSpots(tx, m.userId, m.apartmentId);
+    }
     else {
       const others = await tx.$count(memberships, and(eq(memberships.userId, m.userId), eq(memberships.condominiumId, m.condominiumId), eq(memberships.status, "active")));
       if (!others) {

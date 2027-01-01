@@ -12,6 +12,7 @@ import { DomainError } from "./errors";
 import { notifyUser } from "./notifications";
 import { rateLimit } from "./rate-limit";
 import { getSettings } from "./settings";
+import { adoptApartmentSpots } from "./spot-choice";
 
 export const CODE_MINUTES = 10;
 export const MAX_ATTEMPTS = 5;
@@ -235,9 +236,11 @@ export async function finishInvite(db: Db, challengeId: string | undefined, toke
       await recordLegalConsents(tx, user!.id);
     }
     await tx.insert(userRoles).values({ userId: user!.id, roleId: i.roleId, condominiumId: i.condominiumId }).onConflictDoNothing();
-    if (i.apartmentId && i.condominiumId)
+    if (i.apartmentId && i.condominiumId) {
       await tx.insert(memberships).values({ userId: user!.id, condominiumId: i.condominiumId, apartmentId: i.apartmentId, status: "active", decidedBy: i.createdBy, decidedAt: sql`now()` as never })
         .onConflictDoUpdate({ target: [memberships.userId, memberships.apartmentId], set: { status: "active" } });
+      await adoptApartmentSpots(tx, user!.id, i.apartmentId);
+    }
     await audit(tx, { actorId: user!.id, condominiumId: i.condominiumId, action: "ativar_convite", resource: "usuario", resourceId: user!.id });
     return user!;
   });
