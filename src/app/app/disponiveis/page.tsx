@@ -9,10 +9,10 @@ export default async function Page() {
   const rows = await communityReleases(await requireUser());
   return (
     <>
-      <PageHead title="Usar uma vaga">Vagas que outros moradores ofereceram ao condomínio.</PageHead>
-      {rows.length ? <ul className="grid items-start gap-4 md:grid-cols-2">{rows.map(({ release: r, spot, location, condo }) => (
+      <PageHead title="Usar uma vaga">Vagas que outros moradores ofereceram ao condomínio. Cada pessoa pode usar uma vaga por vez.</PageHead>
+      {rows.length ? <ul className="grid items-start gap-4 md:grid-cols-2">{rows.map(({ release: r, spot, location, condo, busy }) => (
         <li key={r.id} className="card"><p className="font-display text-3xl font-light">{spot}</p><p className="mt-1 font-medium">{formatPeriod(r.startsAt, r.endsAt, condo.timezone)}</p><p className="text-muted">{condo.name}{location && `. ${location}`}</p>{r.notes && <p className="mt-2 whitespace-pre-line text-muted">{r.notes}</p>}
-          <Link href={`/app/disponiveis/${r.id}`} className="btn btn-primary mt-4">Usar esta vaga</Link></li>))}</ul> : <Empty title="Nenhuma vaga oferecida no momento">Quem libera uma vaga pode escolher mostrá-la aqui. <Link className="link" href="/app/vagas/liberar">Liberar a minha</Link></Empty>}
+          {busy ? <p className="mt-4">Você já tem uma vaga reservada neste período. <Link className="link" href="/app/reservas">Ver minha reserva</Link></p> : <Link href={`/app/disponiveis/${r.id}`} className="btn btn-primary mt-4">Usar esta vaga</Link>}</li>))}</ul> : <Empty title="Nenhuma vaga oferecida no momento">Quem libera uma vaga pode escolher mostrá-la aqui. <Link className="link" href="/app/vagas/liberar">Liberar a minha</Link></Empty>}
     </>
   );
 }

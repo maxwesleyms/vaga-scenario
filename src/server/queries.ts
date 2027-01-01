@@ -56,7 +56,10 @@ export const myReleases = (userId: string, open: boolean) => {
 export async function communityReleases(a: Access) {
   const ids = [...a.byCondo].filter(([, p]) => p.has("reservas.criar")).map(([id]) => id);
   if (!ids.length) return [];
-  return db.select({ ...releaseColumns, condo: condominiums, plan: spots.plan, floor: spots.floor }).from(releases)
+  return db.select({ ...releaseColumns, condo: condominiums, plan: spots.plan, floor: spots.floor,
+    /** Já tenho uma vaga neste período (limite de uma por pessoa; quem decide é `reserve`). */
+    busy: sql<boolean>`exists (select 1 from reservations mine where mine.user_id = ${a.user.id} and mine.condominium_id = ${releases.condominiumId} and mine.status in ('pending', 'confirmed') and mine.starts_at < ${releases.endsAt} and mine.ends_at > ${releases.startsAt})`,
+  }).from(releases)
     .innerJoin(spots, eq(spots.id, releases.spotId)).innerJoin(condominiums, eq(condominiums.id, releases.condominiumId))
     .leftJoin(reservations, and(eq(reservations.releaseId, releases.id), inArray(reservations.status, ["pending", "confirmed"])))
     .where(and(inArray(releases.condominiumId, ids), eq(releases.visibility, "community"), eq(releases.status, "active"), eq(spots.active, true), eq(condominiums.active, true),

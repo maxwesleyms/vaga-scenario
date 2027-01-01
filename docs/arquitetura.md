@@ -22,6 +22,7 @@ Agendadores ── /api/cron/tick ── tick() ── avisos + fila de e-mail �
 |---|---|
 | Drizzle em vez de Prisma | A regra central depende de restrições de exclusão do PostgreSQL; as migrações são SQL revisável, sem motor binário no serverless |
 | Conflitos barrados no banco (`EXCLUDE USING gist`) | Vale mesmo com requisições simultâneas ou acesso fora da aplicação |
+| Uma vaga por pessoa no mesmo período, em cada condomínio | Conferido ao reservar, com trava por pessoa; visitante sem conta é reconhecido pelo contato, então outro contato não é detectado |
 | Sessão no banco, não JWT | Permite revogar na hora: suspensão, troca de senha, perda de aparelho |
 | Conta criada só após o código | Não acumula cadastros de e-mails alheios |
 | Links derivados por HMAC | O token não fica no banco; trocar a versão do link invalida o anterior |

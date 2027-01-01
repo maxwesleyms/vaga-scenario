@@ -1,16 +1,32 @@
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import type { Conn, Db, Tx } from "@/db";
 import { condominiums, consents, ratings, releases, reservations, spots } from "@/db/schema";
 import { brandOf } from "@/lib/brand";
 import { formatPeriod } from "@/lib/time";
 import { type Access, can, requireCan } from "./access";
 import { audit } from "./audit";
-import { encrypt, hashToken, reservationToken } from "./crypto";
+import { decrypt, encrypt, hashToken, mac, reservationToken } from "./crypto";
 import { DomainError, ForbiddenError, pgError } from "./errors";
 import { holdsSpot, managesRelease, notifyManagers } from "./household";
 import { notifyGuest, notifyUser } from "./notifications";
 
 const TAKEN = "Esta vaga acabou de ser reservada por outra pessoa.";
+const ONE_EACH = "Você já tem uma vaga reservada neste período. Cada pessoa pode usar uma vaga por vez; para trocar, cancele a outra reserva primeiro.";
+
+/** Mesmo contato escrito de formas diferentes vira a mesma chave. */
+const contactKey = (c: string) => (c.includes("@") ? c.trim().toLowerCase() : c.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, ""));
+
+/**
+ * Uma vaga por pessoa no mesmo período, em cada condomínio. A pessoa é reconhecida pela conta ou pelo contato
+ * (visitante sem conta). A trava por pessoa impede que duas reservas simultâneas passem juntas.
+ */
+async function assertOneSpotEach(tx: Tx, r: { condominiumId: string; startsAt: Date; endsAt: Date }, contact: string, access?: Access | null) {
+  const mine = new Set([contact, ...(access ? [access.user.email] : [])].map(contactKey));
+  for (const k of [...mine, ...(access ? [access.user.id] : [])].map((v) => mac("one-spot-lock", `${r.condominiumId}:${v}`)).sort()) await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${k}, 0))`);
+  const same = await tx.select({ userId: reservations.userId, contact: reservations.guestContact }).from(reservations)
+    .where(and(eq(reservations.condominiumId, r.condominiumId), inArray(reservations.status, ["pending", "confirmed"]), lt(reservations.startsAt, r.endsAt), gt(reservations.endsAt, r.startsAt)));
+  if (same.some((x) => (access && x.userId === access.user.id) || mine.has(contactKey(decrypt(x.contact) ?? "")))) throw new DomainError(ONE_EACH);
+}
 
 /** A vaga é do apartamento de quem abriu o convite? */
 export const isOwnInvitation = async (db: Conn, token: string, userId: string) =>
@@ -57,6 +73,7 @@ export async function reserve(db: Db, i: ReserveInput) {
       if (condo.rulesVersion !== i.rulesVersion) throw new DomainError("As regras do condomínio mudaram. Recarregue a página e leia novamente.");
       if (condo.requirePlate && !i.plate) throw new DomainError("Informe a placa do veículo.", { plate: "Obrigatória neste condomínio" });
       if (await tx.$count(reservations, and(eq(reservations.releaseId, r.id), inArray(reservations.status, ["pending", "confirmed"])))) throw new DomainError(TAKEN);
+      await assertOneSpotEach(tx, r, i.contact, access);
 
       const id = crypto.randomUUID();
       const token = reservationToken(id);

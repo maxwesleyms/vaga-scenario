@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db, guest, hours, makeCondo, makeUser, outbox, resetDb, shift } from "./helpers";
-import { condominiums, notifications, ratings, releases, reservations } from "@/db/schema";
+import { condominiums, notifications, ratings, releases, reservations, spots } from "@/db/schema";
 import { releaseToken } from "@/server/crypto";
 import { cancelRelease, createRelease, rotateLink } from "@/server/releases";
 import { cancelReservation, decideReservation, getInvitation, getReservation, reserve, submitRating } from "@/server/reservations";
@@ -105,6 +105,30 @@ describe("reserva", () => {
     await by(c.neighbor);
     const hidden = await release(6, 7);
     await expect(by(c.neighbor, hidden.id)).rejects.toThrow(/não encontrada/);
+  });
+  it("cada pessoa usa uma vaga por vez, com conta ou só pelo contato", async () => {
+    const spot = async (n: string) => (await db.insert(spots).values({ condominiumId: c.condo.id, blockId: c.spot.blockId, apartmentId: c.spot.apartmentId, responsibleUserId: c.owner.user.id, identifier: n }).returning())[0]!.id;
+    const offer = async (spotId: string, from: number, to: number) => (await release(from, to, { spotId, visibility: "community" })).id;
+    const [x, y] = [await spot("L-1"), await spot("L-2")], [a, b, later] = [await offer(x, 1, 5), await offer(y, 4, 8), await offer(x, 5, 6)];
+    const by = (who: typeof c.owner, id: string) => reserve(db, { ...guest("", { contact: who.user.email, contactKind: "email" }), via: { releaseId: id, access: who } });
+    const visit = (id: string, contact: string) => reserve(db, guest(releaseToken(id, 1), { contact }));
+    // Simultâneas: só uma passa. Horários encostados não contam como ao mesmo tempo.
+    const out = await Promise.allSettled([by(c.neighbor, a), by(c.neighbor, b)]);
+    expect(out.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(String((out.find((r) => r.status === "rejected") as PromiseRejectedResult).reason)).toMatch(/uma vaga por vez/);
+    const won = out.find((r) => r.status === "fulfilled") as PromiseFulfilledResult<{ id: string }>, [first, second] = out[0]!.status === "fulfilled" ? [a, b] : [b, a];
+    // Nem saindo da conta, com o mesmo e-mail.
+    await expect(visit(second, c.neighbor.user.email.toUpperCase())).rejects.toThrow(/uma vaga por vez/);
+    await cancelReservation(db, won.value.id, { access: c.neighbor });
+    await by(c.neighbor, second);
+    await visit(first, "+5515988887777");
+    if (second === a) await by(c.neighbor, later);
+    const z = await offer(await spot("L-3"), 2, 7);
+    for (const contact of ["15988887777", "+55 15 98888-7777"]) await expect(visit(z, contact)).rejects.toThrow(/uma vaga por vez/);
+    await visit(z, "+5515977776666");
+    // A regra é por condomínio.
+    const other = await makeCondo(`Limite${seq}`), r = await createRelease(db, other.owner, { spotId: other.spot.id, start: hours(1), end: hours(8), visibility: "link", notes: "" });
+    await visit(r.id, "+5515988887777");
   });
 });
 

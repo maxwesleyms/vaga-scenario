@@ -466,6 +466,18 @@ test("morador da mesma unidade altera a liberação do outro, e um vizinho a res
   await next(lia, "Confirmar utilização");
   await expect(lia.getByRole("heading", { name: "Reserva confirmada", level: 1 })).toBeVisible();
 
+  // Uma vaga por pessoa: a segunda, no mesmo período, não é oferecida a quem já reservou.
+  await release("G-064", true);
+  await expect(resident.getByText("Vaga liberada. Agora envie o link")).toBeVisible();
+  const second = resident.url().split("/liberacoes/")[1]!.split("?")[0]!;
+  await lia.goto("/app/disponiveis");
+  await expect(lia.getByText("Você já tem uma vaga reservada neste período.")).toBeVisible();
+  await expect(lia.getByRole("link", { name: "Usar esta vaga" })).toHaveCount(0);
+  await healthy(lia);
+  await lia.goto(`/app/disponiveis/${second}`);
+  await expect(lia.getByText("Cada pessoa pode usar uma vaga por vez.")).toBeVisible();
+  await healthy(lia);
+
   // Com reserva, só as orientações mudam.
   await joao.getByRole("link", { name: "Alterar" }).click();
   await expect(joao.getByText(/Alguém já reservou/)).toBeVisible();
