@@ -21,7 +21,7 @@ export default async function Home() {
           </div>
         </div>
         <figure className="-mx-4 mt-4 sm:mx-0 lg:mt-0">
-          <GarageMap spots={spots} details={false} tall className="h-[52dvh] min-h-[340px] lg:h-[72dvh]" />
+          <GarageMap spots={spots} details={false} className="h-[52dvh] min-h-[340px] lg:h-[72dvh]" />
           <figcaption className="px-4 text-sm text-muted">Demonstração sobre a planta do térreo. As situações são fictícias.</figcaption>
         </figure>
       </section>

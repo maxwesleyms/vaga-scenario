@@ -28,7 +28,7 @@ Agendadores ── /api/cron/tick ── tick() ── avisos + fila de e-mail �
 | Conta criada só após o código | Não acumula cadastros de e-mails alheios |
 | Links derivados por HMAC | O token não fica no banco; trocar a versão do link invalida o anterior |
 | Avisos com chave única e fila de e-mail persistente | O agendador pode atrasar, repetir ou rodar em paralelo sem duplicar |
-| 3D carregado sob demanda | A planta 2D cobre falta de WebGL, movimento reduzido e leitores de tela |
+| 3D carregado sob demanda | O mapa da garagem sempre abre na planta, com botão para o 3D. A planta 2D cobre falta de WebGL, movimento reduzido e leitores de tela |
 
 ## Dados
 

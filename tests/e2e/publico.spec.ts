@@ -32,16 +32,18 @@ test("tema e redução de animações persistem", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-motion", "reduce");
 });
 
-test("a garagem alterna entre 3D e planta e memoriza a escolha", async ({ page }) => {
+test("a garagem sempre abre na planta e muda para 3D pelo botão", async ({ page }) => {
   await page.goto("/");
   await page.waitForLoadState("networkidle");
-  const map = page.getByRole("region", { name: "Mapa da garagem" });
-  test.skip(!(await map.getByRole("button").count()), "sem WebGL neste ambiente");
-  await expect(map.locator("canvas")).toBeVisible();
-  await map.getByRole("button", { name: "Ver planta" }).click();
+  const map = page.getByRole("region", { name: "Mapa da garagem" }), to3d = map.getByRole("button", { name: "Ver em 3D" });
   await expect(map.locator("svg text").first()).toBeAttached();
+  await expect(map.locator("canvas")).toHaveCount(0);
+  test.skip(!(await to3d.count()), "sem WebGL neste ambiente");
+  await to3d.click();
+  await expect(map.locator("canvas")).toBeVisible();
   await page.reload();
-  await expect(map.getByRole("button", { name: "Ver em 3D" })).toBeVisible();
+  await expect(to3d).toBeVisible();
+  await expect(map.locator("canvas")).toHaveCount(0);
 });
 
 test("sem WebGL, a planta 2D assume", async ({ page }) => {

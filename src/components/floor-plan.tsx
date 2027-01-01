@@ -26,11 +26,11 @@ const sub = (fn: () => void) => { window.addEventListener("vc-view", fn); return
 /** "none" = sem suporte a 3D. */
 export const useView = () => useSyncExternalStore(sub, () => (!can3d() ? "none" : pref() === "2d" ? "2d" : "3d"), () => "2d");
 
-export function ViewToggle({ view, className = "top-2" }: { view: string; className?: string }) {
+export function ViewToggle({ view, className = "absolute top-2 right-2", onToggle }: { view: string; className?: string; onToggle?: () => void }) {
   if (view === "none") return null;
   const set = () => { document.cookie = `vc_view=${view === "3d" ? "2d" : "3d"}; path=/; max-age=31536000; samesite=lax`; window.dispatchEvent(new Event("vc-view")); };
   return (
-    <button type="button" onClick={set} className={`btn btn-quiet btn-sm absolute right-2 ${className}`}>
+    <button type="button" onClick={onToggle ?? set} className={`btn btn-quiet btn-sm ${className}`}>
       {view === "3d" ? <><MapIcon size={18} aria-hidden />Ver planta</> : <><Box size={18} aria-hidden />Ver em 3D</>}
     </button>
   );

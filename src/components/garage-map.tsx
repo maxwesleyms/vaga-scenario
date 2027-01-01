@@ -9,10 +9,12 @@ import { STATUS_ICON, StatusBadge } from "./ui";
 
 const Garage3D = dynamic(() => import("./garage-3d"), { ssr: false, loading: () => null });
 
-export function GarageMap({ spots: all, className = "h-[340px] sm:h-[460px]", details = true, tall }: { spots: MapSpot[]; className?: string; details?: boolean; tall?: boolean }) {
+export function GarageMap({ spots: all, className = "h-[340px] sm:h-[460px]", details = true }: { spots: MapSpot[]; className?: string; details?: boolean }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [chosen, setFloor] = useState<number | null>(null);
-  const dark = useDark(), reduced = useReduced(), view = useView();
+  const dark = useDark(), reduced = useReduced();
+  // Sempre abre na planta; o 3D só entra quando a pessoa pede, e não fica memorizado aqui.
+  const [in3d, setIn3d] = useState(false), can = useView() !== "none", view = !can ? "none" : in3d ? "3d" : "2d";
   const floors = useMemo(() => floorsOf(all), [all]);
   const floor = chosen !== null && floors.includes(chosen) ? chosen : floors.includes(0) ? 0 : floors[0] ?? 0;
   const { spots, placed, sheet, bounds } = useMemo(() => {
@@ -29,8 +31,8 @@ export function GarageMap({ spots: all, className = "h-[340px] sm:h-[460px]", de
       <FloorTabs floors={floors} value={floor} onChange={(f) => { setFloor(f); setSelected(null); }} />
       <div className={`relative ${className}`}>
         {view === "3d" ? <Guard fallback={plan}><Garage3D key={floor} spots={placed} bounds={bounds} selected={selected} onSelect={setSelected} dark={dark} animate={!reduced} sheet={sheet} /></Guard> : plan}
-        <ViewToggle view={view} className={tall ? "bottom-2" : "top-2"} />
       </div>
+      <div className="my-2 flex justify-end"><ViewToggle view={view} onToggle={() => setIn3d(!in3d)} className="" /></div>
       {sheet === null && all.some((s) => s.plan) && <SchematicNote />}
       {details && <>
         <div aria-live="polite" className="min-h-14 border-t border-line px-1 py-3">
