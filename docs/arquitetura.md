@@ -43,10 +43,9 @@ Catálogo `recurso.ação` em `src/lib/permissions.ts`. O papel é lido do banco
 
 ## Agendador
 
-`tick()` avisa início e término, encerra utilizações, abre avaliações, envia a fila de e-mails e aplica a retenção. Três gatilhos:
+`tick()` avisa início e término, encerra utilizações, abre avaliações, envia a fila de e-mails e aplica a retenção. Dois gatilhos:
 
-1. GitHub Actions a cada 15 minutos (precisa ser ativado; o GitHub pode atrasar execuções).
+1. Vercel Schedules a cada 15 minutos (`vercel.json`); no plano Hobby, cada execução pode atrasar até 15 minutos.
 2. O próprio tráfego do site, no máximo uma vez por minuto.
-3. Cron diário da Vercel, como garantia mínima.
 
 Os lembretes do arquivo `.ics` tocam no aparelho da pessoa e não dependem de nada disso.
